@@ -1,0 +1,193 @@
+# CLAUDE.md
+
+This file provides top-level guidance for Claude Code when working in the GrabMySeat repository.
+
+## Overview
+
+GrabMySeat is a **DBMS mini-project**: a cinema seat-booking system built to demonstrate
+transaction control, locking, normalisation, and least-privilege access control.
+
+It is a teaching repository first and a working system second. Explanations of *why* a
+design choice was made are as important as the code itself — do not silently "improve" a
+deliberate DBA trade-off without saying so in the commit/summary.
+
+Uses a **modular CLAUDE.md architecture**: this root file is navigation only. Load the
+sub-guide that matches your task before editing anything.
+
+## Quick Navigation
+
+| Task | Read |
+|------|------|
+| Go/Gin API, auth, handlers, repositories | [backend/CLAUDE.md](backend/CLAUDE.md) |
+| React components, hooks, styling, tokens | [frontend/CLAUDE.md](frontend/CLAUDE.md) |
+| Schema, stored routines, migrations, backups | [db/CLAUDE.md](db/CLAUDE.md) |
+| Hooks, agent, slash commands | [.opencode/CLAUDE.md](.opencode/CLAUDE.md) |
+
+## Project Structure
+
+```
+GrabMySeat/
+├── backend/                    # Go + Gin API (compiles, 9 test packages pass)
+│   ├── cmd/api/main.go         # Entrypoint
+│   ├── internal/
+│   │   ├── config/             # Env config, fails fast on bad config
+│   │   ├── auth/               # RS256 JWT verify, bcrypt cost 12
+│   │   ├── database/           # Dual sqlx pools, role -> pool switch
+│   │   ├── dberr/              # MySQL error -> HTTP status taxonomy
+│   │   ├── handlers/           # HTTP layer, router, streaming
+│   │   ├── middleware/         # Request ID, logging, security headers, rate limit
+│   │   ├── models/             # Principal, amounts, request/response DTOs
+│   │   ├── repository/         # Prepared statements + queries.sql (sqlc source)
+│   │   └── sse/                # Seat event hub
+│   ├── go.mod
+│   └── README.md
+├── frontend/                   # React 18 + Vite + Tailwind SPA
+│   ├── src/components/         # seats/, showtimes/, checkout/, ui/
+│   ├── src/hooks/              # useSeatStream, useCountdown
+│   ├── src/theme/              # tokens.json (source of truth), brand.js
+│   ├── src/styles/index.css    # Compiled-CSS verification target
+│   ├── scripts/verify-brand.mjs
+│   └── README.md
+├── db/migrations/              # Forward-only migrations (empty — see db/CLAUDE.md)
+├── docs/
+│   ├── DESIGN_SYSTEM.md        # Normative UI spec
+│   └── LOCAL_INFRASTRUCTURE.md # Network isolation, backup, PITR runbook
+├── scripts/
+│   ├── backup-mysqldump.sh     # Logical backup
+│   └── pitr-restore.sh         # Binary-log point-in-time recovery drill
+├── .opencode/                  # Plugin, agent, slash commands (see .opencode/CLAUDE.md)
+├── docker-compose.yml          # Isolated local stack
+├── GRABMYSEAT_DBA_EXECUTION_PROMPT.md    # Authoritative database build prompt
+├── GRABMYSEAT_GO_BACKEND_EXECUTION_PROMPT.md
+└── GrabMySeat_DBMS_Mini_Project_Plan.md  # Authoritative blueprint
+```
+
+## Architecture
+
+**Stack**: React SPA + Go/Gin API + MySQL 8 + Kafka
+
+```
+Browser ──> Vite (5173) ──> Go/Gin (8080) ──> MySQL 8
+                                            └─> Kafka (seat + booking events)
+```
+
+**Two databases, two pools, one route**: MySQL error **1044** (access denied) is the
+production mechanism for role separation — `gms_customer` and `gms_admin` grants are
+enforced by MySQL itself, not by Go-side `if` statements. The JWT role claim selects the
+pool in `internal/database/pools.go`.
+
+```
+JWT claim ──> internal/database.PoolForRole ──> gms_customer pool (read/write scoped)
+                                            └─> gms_admin pool    (reports, audit)
+```
+
+## Core Principles
+
+1. **No ORM, ever.** Raw `sqlx` + `sqlc`, prepared statements only. Never build SQL by
+   concatenating user input. Injection prevention is *structural*, not input-filtering.
+2. **Trust the database for access control.** Enforce authorisation in grants and stored
+   routines so a bug in Go cannot escalate a customer to admin.
+3. **Never trust the client.** Price, role, and status are server-side facts. A request
+   body may state which seats and how many — never how much they cost or who you are.
+4. **No plaintext passwords.** bcrypt cost 12 for storage; refresh tokens stored hashed
+   and rotated on every use.
+5. **Preserve the DBA's deliberate decisions.** Snapshot denormalisation, gap/record lock
+   choices, and view-based privilege reduction are intentional. See `db/CLAUDE.md`.
+6. **Transactional integrity is non-negotiable.** Seat locking, expiry, and booking
+   creation must be atomic and idempotent under retry.
+7. **Document deviations.** If you change a contract from the blueprint or the execution
+   prompts, record it in the relevant README.
+
+## Tech Stack
+
+- **Frontend**: React 18, Vite 6, Tailwind CSS 3.4, no component library
+- **Backend**: Go (see `backend/go.mod`), Gin 1.10, `sqlx` 1.4, `golang-jwt` v5
+- **Database**: MySQL 8.0.40, InnoDB, `REPEATABLE READ`, Event Scheduler, binlog ON
+- **Streaming**: Kafka 3.8 (KRaft) for seat/booking events; SSE to the browser
+- **Infra**: Docker Compose, internal network for data services
+- **Validation**: `gofmt`, `go vet`, `go build`, `go test -race`; `npm run verify`
+
+## Setup
+
+```bash
+# 1. Infrastructure (MySQL + Kafka, internal network)
+docker compose up -d mysql kafka
+
+# 2. Database schema + routines
+#    See db/CLAUDE.md — db/migrations/ is currently EMPTY and the schema
+#    is defined by GRABMYSEAT_DBA_EXECUTION_PROMPT.md.
+
+# 3. Backend
+cd backend && go mod download && go build ./...
+
+# 4. Frontend
+cd frontend && npm install
+```
+
+**Prerequisites**: Go (module targets `go 1.26.7`), Node 20+, Docker, Git Bash or WSL
+(the `scripts/*.sh` need a POSIX shell), `staticcheck` for the full guardrail
+(`go install honnef.co/go/tools/cmd/staticcheck@latest`).
+
+## Quick Reference
+
+```bash
+# Backend
+cd backend
+gofmt -l .                 # Must print nothing
+go vet ./...               # Must print nothing
+go build ./...
+go test ./...              # 9 packages
+go test -race ./...        # Race detector
+
+# Frontend
+cd frontend
+npm run dev                # Dev server
+npm run build              # Production build
+npm run verify             # 62 compiled-CSS design-system checks
+
+# Database
+docker compose up -d mysql
+docker compose exec mysql mysql -uroot -p -e "SHOW VARIABLES LIKE 'event_scheduler'"
+docker compose exec mysql mysql -uroot -p -e "SHOW BINARY LOGS"
+
+# Backup / recovery
+bash scripts/backup-mysqldump.sh --dry-run
+bash scripts/backup-mysqldump.sh
+bash scripts/pitr-restore.sh --help
+
+# OpenCode slash commands
+/demo-reset <schema>        # Rebuild schema, verify Event Scheduler is ON
+/test-deadlock              # Provoke and observe MySQL error 1213
+/verify-integrity           # sp_check_integrity() + independent re-derivation
+```
+
+## Testing Strategy
+
+- **Backend unit**: config parsing, role→pool switch (closed set, case variants,
+  injection-shaped values), JWT verification, bcrypt cost, error taxonomy, SSE hub.
+- **Backend integration**: requires a live MySQL — `sp_lock_seats` under concurrency,
+  transactions, idempotency persistence, end-to-end SSE. **Not yet exercised** (no
+  database in this environment); see `backend/README.md` for the explicit gap list.
+- **Frontend**: `npm run verify` checks the *compiled* CSS, not source. It catches a whole
+  class of silent Tailwind failures (see `frontend/README.md`).
+
+## Important Notes
+
+- **Load the sub-guide before editing.** The modular files are where the real rules live.
+- **The guardrail is a hard boundary.** `.opencode/plugin/gms-guardrails.ts` blocks
+  destructive SQL in `db/migrations/`. Do not work around it, and do not relocate
+  migrations to dodge it.
+- **`db/migrations/` is empty on purpose.** The schema comes from the DBA execution
+  prompt. Do not invent migrations that conflict with it.
+- **Unverified means unverified.** Live permissions, transactions, idempotency, and
+  PITR replay have not been run against a real server. Say so rather than implying
+  otherwise.
+- **No git repository** is initialised yet. Consider `git init` before large changes.
+
+---
+
+For detailed guidelines, see context-specific CLAUDE.md files in subdirectories.
+
+**Project Type**: Full-Stack DBMS Mini-Project (Teaching)
+**Architecture**: Modular with context-specific CLAUDE.md files
+**Status**: Backend compiles and unit-tests clean; database not yet instantiated

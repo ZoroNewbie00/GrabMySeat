@@ -1,0 +1,394 @@
+# =============================================================================
+# GrabMySeat - local development / teaching stack
+# =============================================================================
+# Scope: LOCAL ONLY. A laptop/demo environment, not a production topology.
+# There is no TLS, no secrets manager and no clustering here, because a DBMS
+# mini project is graded on the database, not on cloud plumbing.
+#
+# Services
+#   volumes-init          one-shot chown so data services can run non-root
+#   mysql                 MySQL 8 - primary datastore (event scheduler ON, binlog ON)
+#   kafka                 Kafka (KRaft, single node) - events, never on the
+#                         critical path, so it can be down during a demo
+#   backend   [app]       Go + Gin API      (needs backend/Dockerfile)
+#   frontend  [app]       React + Vite      (no Dockerfile needed)
+#
+# Networks
+#   gms-data   internal:true  -> MySQL + Kafka ONLY. No route to the internet.
+#   gms-edge   default bridge -> application containers only. They need egress
+#                                for the TMDB import; nothing else does.
+#
+# Volumes
+#   mysql_data            InnoDB data and tablespaces
+#   mysql_binlogs         binary logs (PITR source) - its own volume so
+#                         `down`, rebuilds and `up` cannot eat the window
+#   kafka_data            KRaft log directories
+#
+# Quick start
+#   docker compose up -d
+#   docker compose exec mysql mysql -uroot -p -e "SHOW VARIABLES LIKE 'event_scheduler'"
+#   docker compose --profile app up -d
+# =============================================================================
+
+name: grabmyseat
+
+services:
+  # ---------------------------------------------------------------------------
+  # volumes-init: prepare named volumes so the data services can run non-root.
+  #
+  # A freshly created Docker named volume is owned by root, and Docker only
+  # copies ownership from the image when the mount point already exists there.
+  # /var/lib/mysql-binlogs and /app/node_modules do not exist in their images,
+  # so `mysql` (uid 999) and the frontend (uid 1000) could not write into them.
+  # Chown once here, then run everything unprivileged.
+  #
+  # network_mode "none" - a chown job has nothing to talk to.
+  # restart "no"        - it is a job, not a service; the exit status is the
+  #                       signal, and services gate on service_completed_successfully.
+  # ---------------------------------------------------------------------------
+  volumes-init:
+    image: busybox:1.36.1
+    container_name: gms-volumes-init
+    user: "0:0"
+    restart: "no"
+    network_mode: "none"
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        mkdir -p /var/lib/mysql /var/lib/mysql-binlogs /var/lib/kafka/data /app/node_modules
+        chown -R 999:999  /var/lib/mysql /var/lib/mysql-binlogs
+        chown -R 1000:1000 /var/lib/kafka /app/node_modules
+        echo "volumes prepared: mysql=999:999 kafka=1000:1000"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - mysql_binlogs:/var/lib/mysql-binlogs
+      - kafka_data:/var/lib/kafka/data
+      - frontend_node_modules:/app/node_modules
+
+  # ---------------------------------------------------------------------------
+  # mysql - the project. Everything the syllabus asks for lives in here.
+  # ---------------------------------------------------------------------------
+  mysql:
+    image: mysql:8.0.40
+    container_name: gms-mysql
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+    # Non-root. The official entrypoint will run as an arbitrary uid as long as
+    # it never has to chown anything itself, which is why volumes-init did that
+    # job first. uid 999 is `mysql` in this image.
+    user: "999:999"
+
+    command:
+      # --- THE FLAG THE SEAT-LOCK FEATURE DEPENDS ON -----------------------
+      # `SET GLOBAL event_scheduler = ON` is lost on every restart, and then the
+      # every-minute ev_release_expired_locks event silently stops freeing
+      # 10-minute seat locks - no error, just seats stuck as LOCKED. On the
+      # command line it survives restarts. Check before every demo:
+      #   SHOW VARIABLES LIKE 'event_scheduler';   -> ON
+      #   SHOW EVENTS FROM <schema>;               -> ev_release_expired_locks
+      - --event-scheduler=ON
+
+      # --- storage --------------------------------------------------------
+      - --default-storage-engine=InnoDB
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+
+      # --- timeouts, derived from the 10-minute seat hold -------------------
+      # The 10-minute hold is a VALUE (show_seats.locked_until), never a long
+      # InnoDB row lock: sp_lock_seats commits in milliseconds, so a row lock is
+      # held only for the length of one short transaction. What must not happen
+      # is a second customer's `SELECT ... FOR UPDATE` blocking an HTTP thread
+      # for 10 minutes. So the wait timeout sits well BELOW the hold window and
+      # well ABOVE a normal booking transaction (~50 ms): 15 s gives headroom,
+      # then MySQL raises 1205 (lock wait timeout), which dberr maps to HTTP 409
+      # and Go retries once - deadlock is 1213, handled by the same path.
+      - --innodb-lock-wait-timeout=15
+      # Metadata locks are a separate queue; cap them so a wedged DDL in
+      # sp_generate_shows during a demo cannot block every other session.
+      - --lock-wait-timeout=20
+
+      # --- durability ------------------------------------------------------
+      # sync_binlog=1 + innodb_flush_log_at_trx_commit=1 is the "kill the
+      # power, lose nothing" setting. It costs a few fsyncs per commit, which
+      # is invisible at demo scale and is the correct trade for a project whose
+      # whole story is transactional correctness. Set both to 0 only if you are
+      # deliberately measuring write throughput.
+      - --innodb-flush-log-at-trx-commit=1
+      - --sync-binlog=1
+
+      # --- binary log: the PITR source -------------------------------------
+      # On its own named volume, so the recovery window survives `down`, image
+      # rebuilds and an accidental `down -v`.
+      - --log-bin=/var/lib/mysql-binlogs/mysql-bin
+      - --server-id=1
+      # ROW is required: reseeding and the admin catalogue CRUD issue DELETE and
+      # UPDATE statements, and STATEMENT-format logs are unsafe to replay
+      # (non-deterministic UPDATEs). ROW also gives PITR row-level fidelity.
+      # mysqldump passes --set-gtid-purged=OFF for the same GTID-safety reason.
+      - --binlog-format=ROW
+      # Retention: 7 days. Binlog shipping (scripts/pitr-restore.sh reads these
+      # files) can only recover inside the retention window, so this number and
+      # the backup schedule in docs/LOCAL_INFRASTRUCTURE.md must agree.
+      - --binlog-expire-logs-seconds=604800
+      - --max-binlog-size=268435456
+
+      # --- hardening -------------------------------------------------------
+      # LOAD DATA LOCAL off: stops client-driven file reads through the server.
+      - --local-infile=0
+      # sql_mode is deliberately NOT overridden: the image already runs the
+      # MySQL 8 default (ONLY_FULL_GROUP_BY, STRICT_TRANS_TABLES, ...). Relaxing
+      # it to make a failing INSERT pass is exactly what we are graded against.
+      - --max-connections=200
+
+      # --- observability (section 24.2) ------------------------------------
+      - --slow-query-log=ON
+      - --long-query-time=0.5
+
+    environment:
+      # --- credentials -----------------------------------------------------
+      # DEV DEFAULTS ONLY. A real deployment must read these from Docker
+      # secrets (MYSQL_ROOT_PASSWORD_FILE + `secrets:`) or a vault, and must
+      # never carry a committed literal here. See the header block.
+      MYSQL_ROOT_PASSWORD: ${GMS_ROOT_PASSWORD:-gms_dev_root_change_me}
+      # The application account. Customers and admins still connect as
+      # gms_customer / gms_admin from db/security.sql, because the point of this
+      # project is that privileges live in DCL, not in the compose file.
+      MYSQL_USER: ${GMS_APP_USER:-gms_app}
+      MYSQL_PASSWORD: ${GMS_APP_PASSWORD:-gms_dev_app_change_me}
+      # Root is intentionally NOT restricted to localhost: the healthcheck and
+      # scripts/backup-mysqldump.sh connect from outside the container over
+      # 127.0.0.1. For the demo, tighten root with mysql_secure_installation and
+      # restrict every account by host subnet (section 23.7).
+      MYSQL_DATABASE: ${GMS_DATABASE:-grabmyseat}
+      TZ: ${GMS_TZ:-Asia/Kolkata}
+
+    ports:
+      # 127.0.0.1:3306:3306, never 3306:3306 and never 0.0.0.0:3306.
+      #
+      # Why this matters on a laptop: `ports: ["3306:3306"]` publishes the port
+      # on 0.0.0.0, i.e. every interface - Ethernet, campus Wi-Fi, the coffee
+      # shop hotspot. Anyone on that network can reach MySQL directly, and the
+      # default passwords in a teaching repo are guessable. Binding to loopback
+      # means only processes on this machine can connect. Docker Desktop still
+      # forwards the port out of its VM, so mysql.exe, DBeaver, Workbench and
+      # scripts/backup-mysqldump.sh on the host all still work.
+      - "127.0.0.1:3306:3306"
+
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - mysql_binlogs:/var/lib/mysql-binlogs
+
+    networks:
+      # Data network only. No gms-edge, so this container has no internet route.
+      - gms-data
+
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+
+    healthcheck:
+      # `mysqladmin ping` exits 0 even on ERROR 1045 (Access denied) as long as
+      # something is answering, so the exit code alone is a lie. Grepping for the
+      # actual banner makes this a real probe.
+      test:
+        - CMD-SHELL
+        - >-
+          mysqladmin ping --protocol=tcp -h127.0.0.1 -uroot
+          -p"$${MYSQL_ROOT_PASSWORD}" 2>/dev/null | grep -q "mysqld is alive"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      # First boot initialises InnoDB and creates the schema; be generous.
+      start_period: 90s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ---------------------------------------------------------------------------
+  # kafka - KRaft mode, single node, no ZooKeeper.
+  #
+  # Two listeners, because in-network and on-host clients advertise differently:
+  #   kafka:9092   containers in this compose project (the Go backend)
+  #   127.0.0.1:9092  tools on the laptop (kafka-topics.sh, kcat, the UI)
+  # The second listener listens on 29092 inside the container and is published
+  # on host port 9092, so BOTH sides say "9092" and nobody has to remember a
+  # second number.
+  # ---------------------------------------------------------------------------
+  kafka:
+    image: apache/kafka:3.8.1
+    container_name: gms-kafka
+    restart: unless-stopped
+
+    # The apache/kafka image already runs as the non-root `appuser` (uid 1000);
+    # stated explicitly so the intent survives a base-image swap.
+    user: "1000:1000"
+
+    environment:
+      # Valid base64 UUID; the broker refuses to format storage with anything else.
+      CLUSTER_ID: ${GMS_KAFKA_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qk}
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://127.0.0.1:9092
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+      TZ: ${GMS_TZ:-Asia/Kolkata}
+
+    ports:
+      # Loopback only, same reasoning as MySQL. A broker that is publishing on
+      # 0.0.0.0:9092 is an open relay on whatever network the laptop is joined to.
+      - "127.0.0.1:9092:29092"
+
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+    networks:
+      - gms-data
+
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server 127.0.0.1:9092
+          --list >/dev/null 2>&1
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 45s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ---------------------------------------------------------------------------
+  # backend - Go + Gin. Behind the `app` profile so that `docker compose up`
+  # works on a fresh clone before backend/Dockerfile exists.
+  # Hardened per section 23.7: unprivileged uid, read-only rootfs, no
+  # capabilities, no privilege escalation. It DOES need internet egress, so it
+  # joins gms-edge as well as gms-data.
+  # ---------------------------------------------------------------------------
+  backend:
+    profiles: ["app"]
+    build:
+      context: ./backend
+    container_name: gms-backend
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp
+    environment:
+      PORT: "8080"
+      # Host `mysql` and `kafka` resolve on the compose network, not on the
+      # laptop, so the DSNs differ from the host-side ones in backend/.env.
+      DB_CUSTOMER_DSN: gms_customer:${GMS_CUSTOMER_PASSWORD:-gms_dev_customer_change_me}@tcp(mysql:3306)/grabmyseat?parseTime=true&loc=Asia/Kolkata
+      DB_ADMIN_DSN: gms_admin:${GMS_ADMIN_PASSWORD:-gms_dev_admin_change_me}@tcp(mysql:3306)/grabmyseat?parseTime=true&loc=Asia/Kolkata
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_TOPIC_SEATS: seat.events
+      KAFKA_TOPIC_BOOKINGS: booking.events
+      KAFKA_TOPIC_WAITLIST: waitlist.notify
+      CORS_ORIGIN: http://localhost:5173
+      LOCK_MINUTES: ${GMS_LOCK_MINUTES:-10}
+      JWT_PUBLIC_KEY_PATH: /run/keys/public.pem
+      JWT_PRIVATE_KEY_PATH: /run/keys/private.pem
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      TZ: ${GMS_TZ:-Asia/Kolkata}
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - gms-data
+      - gms-edge
+    depends_on:
+      mysql:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ---------------------------------------------------------------------------
+  # frontend - Vite dev server on the loopback interface. Kept out of gms-data
+  # (it has no business reaching MySQL or Kafka) and given its own node_modules
+  # volume so a host bind mount cannot leave root-owned files behind.
+  # ---------------------------------------------------------------------------
+  frontend:
+    profiles: ["app"]
+    image: node:22.12-alpine
+    container_name: gms-frontend
+    restart: unless-stopped
+    user: "1000:1000"
+    working_dir: /app
+    environment:
+      VITE_API_BASE: http://127.0.0.1:8080/api
+      TZ: ${GMS_TZ:-Asia/Kolkata}
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 5173"
+    ports:
+      - "127.0.0.1:5173:5173"
+    networks:
+      - gms-edge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5173/ >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+networks:
+  # internal: true means these containers get no default route to anything
+  # off-host, so nothing here can resolve or reach the internet. Loopback-bound
+  # published ports still work, because the DNAT that carries them happens on the
+  # host before the internal-network isolation rules are applied - which is why
+  # mysql is reachable from the laptop and from nowhere else.
+  #
+  # Verify it rather than trusting it: docs/LOCAL_INFRASTRUCTURE.md section 3
+  # has the exact commands (`ip route` inside the container, plus a busybox
+  # container attached to this network that cannot resolve example.com).
+  gms-data:
+    name: grabmyseat_data
+    internal: true
+    driver: bridge
+  gms-edge:
+    name: grabmyseat_edge
+    driver: bridge
+
+volumes:
+  mysql_data:
+    name: grabmyseat_mysql_data
+  mysql_binlogs:
+    name: grabmyseat_mysql_binlogs
+  kafka_data:
+    name: grabmyseat_kafka_data
+  frontend_node_modules:
+    name: grabmyseat_frontend_node_modules

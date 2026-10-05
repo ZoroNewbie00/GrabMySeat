@@ -1,0 +1,133 @@
+# CLAUDE.md
+
+Guidance for the Go + Gin backend of GrabMySeat. Read this before editing anything under `backend/`.
+
+## Overview
+
+A REST + SSE API over MySQL 8 with **two separate databases** (`gms_customer`, `gms_admin`)
+reached through **two `sqlx` pools**. The pool is chosen from the verified JWT role claim.
+
+Authority order: `GrabMySeat_DBMS_Mini_Project_Plan.md` → `GRABMYSEAT_DBA_EXECUTION_PROMPT.md`
+→ `GRABMYSEAT_GO_BACKEND_EXECUTION_PROMPT.md` → this guide → existing code.
+
+## Layout
+
+| Path | Responsibility |
+|------|----------------|
+| `cmd/api/main.go` | Entrypoint, graceful shutdown, dependency wiring |
+| `internal/config` | Env parsing; fails fast on invalid configuration |
+| `internal/auth` | RS256 JWT verification, bcrypt, role extraction |
+| `internal/database/pools.go` | Role → pool mapping (**the authorisation boundary**) |
+| `internal/dberr` | MySQL error number → HTTP status taxonomy |
+| `internal/handlers` | HTTP layer: decode, call repo, map errors |
+| `internal/middleware` | Request ID, logging, security headers, rate limiting |
+| `internal/models` | `Principal`, money, DTOs |
+| `internal/repository` | Prepared statements; `queries.sql` is the sqlc source |
+| `internal/sse` | Seat event hub, subscriber lifecycle |
+
+## Layering Rules
+
+```
+handler  → repository → pool (sqlx)
+   ↓          ↓
+  dberr    models
+```
+
+- Handlers must not contain SQL. Repositories must not import `gin` or `net/http`.
+- `models.Principal` is the only accepted source of "who is calling". **A user id in a
+  request body is not authentication** — ignore it.
+- Error translation happens in `dberr`, once. Do not sprinkle `if err == sql.ErrNoRows`
+  through handlers.
+
+## Non-Negotiables
+
+1. **No ORM.** `sqlx` + `sqlc` + prepared statements only.
+2. **No string-built SQL.** No `fmt.Sprintf` into a query, ever. Adding a variable number
+   of placeholders means building the placeholder list programmatically while keeping
+   *all values* bound.
+3. **RS256 only.** Pin the expected algorithm; validate `iss`, `aud`, `exp`. Never accept
+   `HS256`/`none` — that is the algorithm-confusion vulnerability.
+4. **bcrypt cost 12.** Refresh tokens stored **hashed**, rotated on every use.
+5. **Server-side price.** `sp_lock_seats` derives the price from the seat tier inside the
+   transaction. A `price` or `amount` field in a request body must be ignored even if the
+   struct would accept it.
+6. **Admin pool unreachable from customer requests.** `internal/database.PoolForRole` must
+   return the customer pool or an error for anything that is not exactly an admin role.
+   The switch is **closed**: no `default` that falls back to a privileged pool.
+
+## Error Taxonomy
+
+Map in `internal/dberr`, do not invent ad-hoc statuses:
+
+| MySQL | Meaning | HTTP |
+|-------|---------|------|
+| 1062 | Duplicate key (seat already taken) | 409 |
+| 1205 | Lock wait timeout | 409 |
+| 1213 | Deadlock — **retryable** | 503 + `RETRY` |
+| 1044 / 1142 | Access denied (role separation working) | 403 |
+| 1040 | Too many connections | 503 |
+
+A seat held by someone else is 409 `SEAT_UNAVAILABLE`. A surviving deadlock is **not** 409 —
+it is 503 with a retry hint. Keep that distinction.
+
+## Concurrency
+
+- Every multi-statement write runs through `repository.Transaction`.
+- `sp_lock_seats` is the contention point. On 1213, retry with **jittered** backoff; on
+  1062/1205, fail the user cleanly.
+- Idempotency keys are written in the same transaction as the booking, so a retried request
+  cannot double-book.
+- The SSE hub must clean up subscribers on client disconnect. Leaked subscribers are the
+  classic failure here — `sse/hub_test.go` covers it.
+
+## Routes
+
+```
+GET    /healthz  /readyz
+POST   /api/auth/{login,register,refresh,logout}   GET /api/auth/me
+GET    /api/{cities,movies,shows,food}             GET /api/shows/:id{,/seats}
+GET    /api/shows/:id/seats/stream                (SSE, no auth middleware — read-only)
+POST   /api/shows/:id/lock                        (auth)
+DELETE /api/holds/:bookingID                      (auth)
+GET    /api/bookings{,/pending,/:bookingID}
+POST   /api/bookings/:bookingID/{confirm,cancel}
+GET    /api/bookings/:bookingID/refund-preview
+POST   /api/admin/shows/generate   GET /api/admin/{integrity,audit}
+GET    /api/admin/revenue/theatres POST /api/admin/reports/revenue
+POST   /api/admin/tickets/scan
+```
+
+`/stream` sits outside the auth group deliberately: it carries seat *status*, never identity
+or pricing, and the connection carries an access token.
+
+## Verification
+
+Run all four. Paste real output; never claim a pass you did not observe.
+
+```bash
+cd backend
+gofmt -l .          # must be empty
+go vet ./...        # must be empty
+go build ./...      # must be empty
+go test -race ./... # 9 packages
+```
+
+`gofmt -l .` printing a filename is a failure. An OpenCode hook also runs `gofmt` and
+throttled `staticcheck` automatically on `.go` writes — but `staticcheck` is **not installed**
+by default, and that half silently no-ops. Verify manually before trusting it.
+
+## Known Gaps
+
+Live permissions, transaction behaviour, idempotency persistence, and end-to-end SSE are
+**unverified** — this environment has no MySQL. Section 10 of `backend/README.md` lists them.
+Do not describe these paths as tested.
+
+The `customer_role` grant list in the DBA prompt is documented as views-plus-procedures only,
+but four customer-scope statements reach base tables directly. The code assumes a narrowly
+extended grant; the DBA phase must confirm it or convert those statements to DEFINER
+procedures.
+
+---
+
+**Authority**: `GrabMySeat_DBMS_Mini_Project_Plan.md` → `GRABMYSEAT_DBA_EXECUTION_PROMPT.md`
+**Companion**: [../db/CLAUDE.md](../db/CLAUDE.md), [../frontend/CLAUDE.md](../frontend/CLAUDE.md)

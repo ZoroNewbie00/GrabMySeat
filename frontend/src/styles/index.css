@@ -1,0 +1,129 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-body text-inkDefault;
+  }
+
+  :focus-visible {
+    outline: 2px solid theme("colors.primary");
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .gms-numeric {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .gms-screen-arch {
+    @apply relative w-full overflow-hidden rounded-tl-[50%] rounded-tr-[50%] rounded-bl-[8px] rounded-br-[8px] bg-secondary shadow-screen;
+    border-top-left-radius: 50% 14px;
+    border-top-right-radius: 50% 14px;
+    padding-top: 28px;
+    padding-bottom: 12px;
+  }
+
+  .gms-screen-glow {
+    @apply pointer-events-none absolute inset-0;
+    background: linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.1),
+      rgba(255, 255, 255, 0)
+    );
+  }
+
+  .gms-seat {
+    @apply flex h-8 w-8 items-center justify-center rounded-seat text-meta font-medium transition-colors duration-hover;
+    height: 32px;
+    width: 32px;
+  }
+
+  .gms-seat-hit {
+    @apply flex items-center justify-center;
+    height: 44px;
+    width: 44px;
+    margin: -6px;
+  }
+
+  .gms-seat-locked-hatch {
+    background-image: repeating-linear-gradient(
+      45deg,
+      rgba(217, 119, 6, 0.06),
+      rgba(217, 119, 6, 0.06) 3px,
+      rgba(255, 255, 255, 0) 3px,
+      rgba(255, 255, 255, 0) 6px
+    );
+  }
+
+  .gms-tier-divider {
+    @apply relative flex items-center gap-3;
+  }
+
+  .gms-tier-divider::before,
+  .gms-tier-divider::after {
+    content: "";
+    @apply h-px flex-1 bg-line;
+  }
+
+  .gms-card-hover {
+    @apply transition-transform duration-hover ease-brand hover:-translate-y-2 hover:shadow-level1;
+  }
+
+  .gms-chip {
+    @apply inline-flex items-center rounded-chip border border-line bg-surface px-[14px] py-2 text-label text-inkStrong transition-colors duration-hover ease-brand;
+  }
+
+  .gms-chip-selected {
+    @apply border-primary bg-primary text-onPrimary;
+  }
+
+  .gms-chip-disabled {
+    @apply cursor-not-allowed border-muted bg-muted text-inkSubtle line-through;
+  }
+
+  .gms-skeleton {
+    @apply relative overflow-hidden bg-muted;
+  }
+
+  .gms-skeleton-sweep::after {
+    content: "";
+    @apply absolute inset-0 animate-shimmer;
+    background: linear-gradient(
+      to right,
+      rgba(255, 255, 255, 0),
+      rgba(255, 255, 255, 0.55),
+      rgba(255, 255, 255, 0)
+    );
+  }
+
+  .gms-drawer {
+    @apply sticky bottom-0 z-20 w-full border-t border-line bg-surface shadow-level1;
+    border-bottom-left-radius: theme("borderRadius.drawer");
+    border-bottom-right-radius: theme("borderRadius.drawer");
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gms-skeleton-sweep::after {
+    animation: none;
+    background: none;
+  }
+
+  .animate-countdown-pulse {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

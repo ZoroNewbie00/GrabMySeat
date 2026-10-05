@@ -1,0 +1,50 @@
+# ---- Secrets & local config (NEVER commit) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+# Docker Compose reads these; keep the file, never the real values
+docker-compose.override.yml
+
+# ---- Dependencies ----
+node_modules/
+vendor/
+__pycache__/
+*.py[cod]
+
+# ---- Build output ----
+dist/
+build/
+.vite/
+*.exe
+*.exe~
+backend/api
+backend/main
+
+# ---- Backup / restore artifacts ----
+# Produced by scripts/backup-mysqldump.sh and pitr-restore.sh at runtime.
+# The .sh scripts themselves are tracked; their output is not.
+backups/
+*.sql.gz
+*.dump
+*.log
+
+# ---- Coverage & profiling ----
+coverage/
+*.out
+*.test
+
+# ---- Editor / OS ----
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Local agent state (project config IS tracked; local state is not) ----
+.opencode/cache/
+.opencode/log/
