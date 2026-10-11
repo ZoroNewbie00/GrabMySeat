@@ -5,29 +5,43 @@ touching stored routines, or changing privilege grants.
 
 ## Status — Read This First
 
-**`db/migrations/` is empty.** No schema has been instantiated in this repository.
+`db/migrations/` holds the written schema: `0001_schema.sql` (36 tables), `0002_views.sql`
+(14 views), `0003_procedures.sql` (4 functions, 38 procedures, 2 events), `0004_triggers.sql`
+(16 triggers). It was authored against
+[`../GRABMYSEAT_DBA_EXECUTION_PROMPT.md`](../GRABMYSEAT_DBA_EXECUTION_PROMPT.md) (with
+[`../GrabMySeat_DBMS_Mini_Project_Plan.md`](../GrabMySeat_DBMS_Mini_Project_Plan.md) as the
+original authority), applied to a live MySQL 8, and verified there — see
+[`DBA_REPORT.md`](DBA_REPORT.md) for the evidence, the decision record and the deliberate
+deviations.
 
-The schema is *specified*, not *written*. Its definition lives in
-[`../GRABMYSEAT_DBA_EXECUTION_PROMPT.md`](../GRABMYSEAT_DBA_EXECUTION_PROMPT.md) — that file,
-plus [`../GrabMySeat_DBMS_Mini_Project_Plan.md`](../GrabMySeat_DBMS_Mini_Project_Plan.md), is
-the authority for table definitions, indexes, stored routines, and grants.
+Apply order (what `db/apply.sh` runs):
 
-Do **not** invent migrations that guess at the schema. A migration that guesses wrong is
-worse than no migration, because it looks authoritative. If the spec is ambiguous or
-internally inconsistent, say so instead of resolving it silently.
+```bash
+db/bootstrap.sql                                  # once: schema + gms_migrator
+db/migrations/0001..0004_*.sql                    # forward-only
+db/security.sql                                   # ALWAYS after migrations (see below)
+db/seed/seed.sql                                  # demo data
+bash db/tests/verify.sh                           # 141 checks; needs a live MySQL
+```
 
-The only `.sql` file currently in the tree is `backend/internal/repository/queries.sql`, which
-is the **sqlc query source** (SELECTs against the future schema), not a migration.
+`security.sql` must run after every migration replay: MySQL discards a routine's grants when
+the routine is dropped (`verify.sh` §14 proves both the wipe and the recovery).
 
-## Two Databases, Least Privilege
+Do **not** invent migrations that guess at the schema, and do not resolve an ambiguous spec
+silently — record it as a deviation in `DBA_REPORT.md` instead.
 
-| Database | Reached by | Purpose |
-|----------|-----------|---------|
-| `gms_customer` | `gms_customer` MySQL user | Bookings, seats, shows, payment |
-| `gms_admin` | `gms_admin` MySQL user | Reports, audit log, integrity checks |
+`backend/internal/repository/queries.sql` is the **sqlc query source**, not a migration.
 
-Two accounts, two pools, zero overlap. The separation is enforced **by MySQL grants**, so an
-authorisation bug in Go surfaces as error 1044 rather than as a privilege escalation.
+## Two Accounts, Least Privilege
+
+| Account | Default role | Purpose |
+|---------|--------------|---------|
+| `gms_customer` | `gms_customer_role` | Bookings, seats, shows, payment |
+| `gms_admin` | `gms_admin_role` | Reports, audit log, integrity checks |
+
+One schema (`grabmyseat`), two accounts, two pools, zero overlap. The separation is enforced
+**by MySQL grants and roles**, so an authorisation bug in Go surfaces as error 1044 rather
+than as a privilege escalation.
 
 For the customer role, prefer exposing **views and stored procedures** over base tables. A
 view narrows the reachable columns; a base-table grant does not.
@@ -48,7 +62,7 @@ first:
 
 ```sql
 SHOW VARIABLES LIKE 'event_scheduler';   -- must be ON
-SHOW EVENTS FROM gms_customer;           -- ev_release_expired_locks must exist
+SHOW EVENTS FROM grabmyseat;           -- ev_release_expired_locks must exist
 ```
 
 ## Deliberate Trade-Offs — Do Not "Fix" These
@@ -77,7 +91,10 @@ re-check** inside `sp_lock_seats`. Do not restate this as "gap locking prevents 
 guardrail** on any `*.sql` under a `db/migrations/` path segment
 (`.opencode/plugin/gms-guardrails.ts`). It parses SQL with comments and quoted strings
 stripped, so `-- DROP TABLE` and `'DROP TABLE'` are fine and will not trip it.
-`ALTER TABLE ... DROP COLUMN` and `DROP INDEX` remain allowed.
+`ALTER TABLE ... DROP COLUMN` and `DROP INDEX` remain allowed. `DROP TEMPORARY TABLE`
+inside a stored procedure is deliberately allowed too: those are session-local scratch
+tables (`sp_generate_shows`, `sp_daily_revenue_report`) and hold no booking rows — see
+`.opencode/plugin/README.md`.
 
 To rebuild a local database, do not weaken the guardrail. Teardown SQL belongs in
 `db/teardown/`, outside the matched path — this is what `/demo-reset` does.

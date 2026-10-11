@@ -4,6 +4,7 @@
 !.env.example
 *.pem
 *.key
+keys/
 id_rsa*
 id_ed25519*
 # Docker Compose reads these; keep the file, never the real values
@@ -19,10 +20,14 @@ __pycache__/
 dist/
 build/
 .vite/
+.turbo/
+clonedFront/
 *.exe
 *.exe~
 backend/api
 backend/main
+apps/api/api
+apps/api/main
 
 # ---- Backup / restore artifacts ----
 # Produced by scripts/backup-mysqldump.sh and pitr-restore.sh at runtime.
@@ -44,6 +49,7 @@ coverage/
 .DS_Store
 Thumbs.db
 desktop.ini
+Microsoft/
 
 # ---- Local agent state (project config IS tracked; local state is not) ----
 .opencode/cache/

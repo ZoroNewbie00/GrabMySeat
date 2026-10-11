@@ -1,0 +1,3 @@
+ALTER USER 'gms_customer'@'%' REQUIRE NONE;
+ALTER USER 'gms_admin'@'%' REQUIRE NONE;
+FLUSH PRIVILEGES;

@@ -48,7 +48,8 @@ GrabMySeat/
 │   ├── src/styles/index.css    # Compiled-CSS verification target
 │   ├── scripts/verify-brand.mjs
 │   └── README.md
-├── db/migrations/              # Forward-only migrations (empty — see db/CLAUDE.md)
+├── db/                       # bootstrap, security, seed, tests/, migrations/
+│   └── migrations/           # Forward-only: 0001..0004 (see db/CLAUDE.md)
 ├── docs/
 │   ├── DESIGN_SYSTEM.md        # Normative UI spec
 │   └── LOCAL_INFRASTRUCTURE.md # Network isolation, backup, PITR runbook
@@ -71,10 +72,10 @@ Browser ──> Vite (5173) ──> Go/Gin (8080) ──> MySQL 8
                                             └─> Kafka (seat + booking events)
 ```
 
-**Two databases, two pools, one route**: MySQL error **1044** (access denied) is the
-production mechanism for role separation — `gms_customer` and `gms_admin` grants are
-enforced by MySQL itself, not by Go-side `if` statements. The JWT role claim selects the
-pool in `internal/database/pools.go`.
+**Two accounts, two pools, one schema**: MySQL error **1044** (access denied) is the
+production mechanism for role separation — `gms_customer` and `gms_admin` grants on the
+`grabmyseat` schema are enforced by MySQL itself, not by Go-side `if` statements. The JWT
+role claim selects the pool in `internal/database/pools.go`.
 
 ```
 JWT claim ──> internal/database.PoolForRole ──> gms_customer pool (read/write scoped)
@@ -114,8 +115,8 @@ JWT claim ──> internal/database.PoolForRole ──> gms_customer pool (read/
 docker compose up -d mysql kafka
 
 # 2. Database schema + routines
-#    See db/CLAUDE.md — db/migrations/ is currently EMPTY and the schema
-#    is defined by GRABMYSEAT_DBA_EXECUTION_PROMPT.md.
+#    See db/CLAUDE.md — run db/apply.sh (bootstrap, migrations 0001..0004,
+#    security.sql, seed); then bash db/tests/verify.sh against live MySQL.
 
 # 3. Backend
 cd backend && go mod download && go build ./...
@@ -166,8 +167,9 @@ bash scripts/pitr-restore.sh --help
 - **Backend unit**: config parsing, role→pool switch (closed set, case variants,
   injection-shaped values), JWT verification, bcrypt cost, error taxonomy, SSE hub.
 - **Backend integration**: requires a live MySQL — `sp_lock_seats` under concurrency,
-  transactions, idempotency persistence, end-to-end SSE. **Not yet exercised** (no
-  database in this environment); see `backend/README.md` for the explicit gap list.
+  transactions, idempotency persistence, end-to-end SSE. The database-layer checks were run
+  live once (see `db/DBA_REPORT.md`), but the full HTTP round trip is **not yet exercised**
+  in this environment; see `backend/README.md` for the explicit gap list.
 - **Frontend**: `npm run verify` checks the *compiled* CSS, not source. It catches a whole
   class of silent Tailwind failures (see `frontend/README.md`).
 
@@ -175,14 +177,17 @@ bash scripts/pitr-restore.sh --help
 
 - **Load the sub-guide before editing.** The modular files are where the real rules live.
 - **The guardrail is a hard boundary.** `.opencode/plugin/gms-guardrails.ts` blocks
-  destructive SQL in `db/migrations/`. Do not work around it, and do not relocate
-  migrations to dodge it.
-- **`db/migrations/` is empty on purpose.** The schema comes from the DBA execution
-  prompt. Do not invent migrations that conflict with it.
-- **Unverified means unverified.** Live permissions, transactions, idempotency, and
-  PITR replay have not been run against a real server. Say so rather than implying
-  otherwise.
-- **No git repository** is initialised yet. Consider `git init` before large changes.
+  destructive SQL in `db/migrations/` (`DROP TEMPORARY TABLE` inside procedures is
+  deliberately allowed — see `.opencode/plugin/README.md`). Do not work around it, and do
+  not relocate migrations to dodge it.
+- **`db/migrations/` is written and forward-only.** The schema must stay consistent with
+  the DBA execution prompt; record deliberate deviations in `db/DBA_REPORT.md` rather than
+  resolving them silently.
+- **Unverified means unverified.** The DBA report holds the one live verification run; the
+  post-report follow-up edits, backup/PITR scripts, and Docker stack have not run here.
+  Say so rather than implying otherwise.
+- **Git**: repository initialised (commit `ebcab9f`); the DBA deliverables and follow-up
+  edits are uncommitted in the working tree. Stage deliberately.
 
 ---
 
@@ -190,4 +195,4 @@ For detailed guidelines, see context-specific CLAUDE.md files in subdirectories.
 
 **Project Type**: Full-Stack DBMS Mini-Project (Teaching)
 **Architecture**: Modular with context-specific CLAUDE.md files
-**Status**: Backend compiles and unit-tests clean; database not yet instantiated
+**Status**: Backend compiles and unit-tests clean; database schema written and live-verified once (see db/DBA_REPORT.md); post-report follow-up edits unrun

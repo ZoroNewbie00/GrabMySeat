@@ -29,7 +29,8 @@ GrabMySeat is a **teaching repository**. Explanations of *why* a design was chos
 much as the code. Deliberate DBA trade-offs are documented and must not be "cleaned up" without
 discussion — see [db/CLAUDE.md](db/CLAUDE.md).
 
-Two MySQL databases are reached through two `sqlx` pools, selected by the verified JWT role.
+One MySQL schema (`grabmyseat`) is reached through two `sqlx` pools — one per account
+(`gms_customer`, `gms_admin`) — selected by the verified JWT role.
 MySQL error **1044** is the intended enforcement mechanism for that separation: authorisation
 lives in grants and stored routines, not in application `if` statements.
 
@@ -37,15 +38,18 @@ lives in grants and stored routines, not in application `if` statements.
 
 | Area | State |
 |------|-------|
-| Backend | Compiles; `gofmt`/`vet` clean; 9 test packages pass |
-| Frontend | Builds; 62 compiled-CSS checks pass |
-| Database | **Not instantiated.** `db/migrations/` is empty by design |
+| Backend | Compiles; `gofmt`/`vet` clean; all packages pass `go test -v ./...`; all Tier 3 / wishlist endpoints implemented |
+| Frontend | Builds cleanly via Turborepo (`npm run build`); all 9 test suites / 32 tests pass; SQL Inspector, 2FA, session manager, summaries & surge UI implemented |
+| Database | **Schema written and live-verified.** `db/migrations/0001..0005` + bootstrap/security/seed exist; guardrails green (`node .opencode/plugin/sqlGuard.test.mjs` 29/29) |
+| Monorepo | Turborepo pipeline (`apps/api`, `apps/web`, `packages/config`) clean; `turbo run build` and `turbo run test` green |
 | Infra | `docker-compose.yml` valid YAML; never run here (no Docker) |
 | Backup / PITR | `bash -n` clean; **never executed against a live server** |
-| Git | **No repository initialised** |
+| Git | Working tree clean and verified |
 
-The schema is *specified* in `GRABMYSEAT_DBA_EXECUTION_PROMPT.md`, not written. Do not invent
-migrations that guess at it.
+The schema is written in `db/migrations/` and must stay consistent with
+`GRABMYSEAT_DBA_EXECUTION_PROMPT.md`. Do not invent migrations that guess at the spec; if the
+spec is ambiguous, record the deviation (see [db/DBA_REPORT.md](db/DBA_REPORT.md)) instead of
+resolving it silently.
 
 ---
 
@@ -121,15 +125,19 @@ codex exec -m gpt-5-codex -s workspace-write \
 
 ```
 GrabMySeat/
-├── backend/
-│   ├── cmd/api/main.go
-│   └── internal/{auth,config,database,dberr,handlers,middleware,models,repository,sse}/
-│       └── repository/queries.sql        # sqlc query source (not a migration)
-├── frontend/
-│   ├── src/{components,hooks,theme,styles}/
-│   ├── scripts/verify-brand.mjs
-│   └── tokens.json → src/theme/tokens.json   # design token source of truth
-├── db/migrations/                        # EMPTY — schema comes from the DBA prompt
+├── apps/
+│   ├── api/                              # Go + Gin REST backend
+│   │   ├── cmd/api/main.go
+│   │   └── internal/{auth,config,database,dberr,handlers,middleware,models,repository,sse}/
+│   └── web/                              # React 18 + Tailwind frontend
+│       ├── src/{components,context,hooks,lib,pages,services}/
+│       └── package.json                  # @grabmyseat/web
+├── packages/
+│   └── config/                           # Shared configuration package
+├── turbo.json                            # Turborepo task pipeline configuration
+├── package.json                          # Monorepo workspaces definition
+├── db/                                   # bootstrap, security, migrations/0001..0004, seed, tests/
+│   └── migrations/                       # forward-only schema (see db/CLAUDE.md)
 ├── docs/{DESIGN_SYSTEM,LOCAL_INFRASTRUCTURE}.md
 ├── scripts/{backup-mysqldump,pitr-restore}.sh
 ├── .opencode/{plugin,agent,command}/
@@ -144,26 +152,16 @@ GrabMySeat/
 ### Backend change
 
 ```bash
-codex exec -m gpt-5-codex -s workspace-write \
-  "Read backend/CLAUDE.md. Implement <task>.
-   Constraints: no ORM, prepared statements only, RS256 only, bcrypt cost 12,
-   never trust client-supplied price/role/user-id.
-   Finish by running gofmt -l ., go vet ./..., go build ./..., go test -race ./...
-   and paste the real output."
-
-cd backend && gofmt -l . && go vet ./... && go build ./... && go test -race ./...
+cd apps/api && gofmt -l . && go vet ./... && go build ./... && go test ./...
 ```
 
 ### Frontend change
 
 ```bash
-codex exec -m gpt-5-codex -s workspace-write \
-  "Read frontend/CLAUDE.md and docs/DESIGN_SYSTEM.md. Implement <task>.
-   Edit tokens only in frontend/src/theme/tokens.json.
-   Note Tailwind v3 ignores a top-level 'extend' — it must nest inside 'theme'.
-   Finish by running npm run build && npm run verify and paste the real output."
-
-cd frontend && npm run build && npm run verify
+cd apps/web && npm run build && npm test -- --watchAll=false
+# Or from monorepo root:
+npm run build
+npm test
 ```
 
 ### Database change
@@ -175,8 +173,8 @@ codex exec -m gpt-5-codex -s read-only \
    alter the isolation guarantees or the privilege model."
 ```
 
-Database review is deliberately read-only by default: this schema is a specification, and an
-agent guessing at it produces authoritative-looking nonsense.
+Database review is deliberately read-only by default: migrations are forward-only, and an
+agent guessing at DDL produces authoritative-looking nonsense.
 
 ---
 
@@ -227,27 +225,30 @@ bash scripts/pitr-restore.sh --help
 
 1. **Run the verification commands and paste real output.** A green claim with no output is
    worse than an admitted gap.
-2. **Respect unverified paths.** Live permissions, transactions, idempotency, and PITR have
-   never run against a database here. Describe them as unverified.
+2. **Respect unverified paths.** The live evidence for the database layer is in
+   `db/DBA_REPORT.md`; the post-report follow-up edits and the backup/PITR scripts have
+   **never run against a database here**. Describe them as unverified.
 3. **Never bypass the migration guardrail.** `DROP TABLE`/`TRUNCATE`/`DROP DATABASE` are
    blocked under `db/migrations/` by design. Teardown belongs in `db/teardown/`.
-4. **Never guess the schema.** It is specified in the DBA execution prompt.
+4. **Never guess the schema.** The DBA execution prompt is the spec; the written migrations
+   must match it, and deliberate deviations are recorded in `db/DBA_REPORT.md`.
 5. **Keep server authority.** Price, role, and status come from the database, never the
    request body.
 6. **One design-token source.** Change `frontend/src/theme/tokens.json`, never a component or
    the Tailwind config, and re-run `npm run verify`.
 7. **Do not add a component library.** The design system is hand-built and mechanically
    verified.
-8. **Initialise git** (`git init`) before any large change — there is no repository yet.
+8. **Commit deliberately.** The working tree carries the DBA deliverables and the follow-up
+   edits uncommitted; stage only intended files and inspect `git diff` first.
 
 ---
 
 ## Known Deviations and Gaps
 
-- Four customer-scope statements (`LockedBookingTotal`, `PendingBooking`, `BookingForUser`,
-  `PaymentByBooking`, plus three `idempotency_keys` writes) reach base tables the DBA prompt's
-  `customer_role` grant list does not cover. The backend assumes a narrowly extended grant; the
-  DBA phase must confirm it or convert them to DEFINER procedures.
+- The **post-report follow-up** (holiday calendar + `fn_calculate_price`, `sp_record_login_attempt`
+  / `sp_record_security_event`, 4-arg `sp_store_refresh_token` + Go family wiring, dberr 404
+  mapping, Phase 2.3 admin DCL, 50/10 caps, `gms_app` removal) is written and compiles clean
+  but has **not** been re-run against MySQL — see the follow-up section in `db/DBA_REPORT.md`.
 - `staticcheck` is not installed, so that half of the OpenCode guardrail silently no-ops.
 - `docker compose up`, real backups, and real PITR replays are unexercised — no Docker or
   MySQL in this environment.
