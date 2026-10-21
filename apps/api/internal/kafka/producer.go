@@ -6,14 +6,15 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/grabmyseat/backend/internal/events"
 )
 
 // Event is the envelope for asynchronous event streaming.
 type Event struct {
-	Topic     string    `json:"topic"`
-	Key       string    `json:"key"`
-	Timestamp time.Time `json:"timestamp"`
-	Payload   any       `json:"payload"`
+	events.Envelope
+	Topic string `json:"topic"`
+	Key   string `json:"key"`
 }
 
 // Producer handles asynchronous event dispatching with circuit breaker fallback.
@@ -67,11 +68,15 @@ func (p *Producer) Publish(topic, key string, payload any) {
 	}
 
 	go func() {
+		envelope, err := events.New(topic, "topic", key, "", "system", payload)
+		if err != nil {
+			p.log.Error("failed to create kafka event envelope", "topic", topic, "err", err)
+			return
+		}
 		evt := Event{
-			Topic:     topic,
-			Key:       key,
-			Timestamp: time.Now(),
-			Payload:   payload,
+			Envelope: envelope,
+			Topic:    topic,
+			Key:      key,
 		}
 
 		bytes, err := json.Marshal(evt)

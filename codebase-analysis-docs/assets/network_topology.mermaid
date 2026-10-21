@@ -1,0 +1,19 @@
+graph TB
+    subgraph "Host Machine (Developer Laptop)"
+        ClientBrowser["Browser / Admin UI"]
+    end
+
+    subgraph "gms-edge (Docker Bridge Network)"
+        Frontend["gms-frontend (:5173)"]
+        Backend["gms-backend (:8080)"]
+    end
+
+    subgraph "gms-data (Docker Internal Network - No Internet Route)"
+        MySQL["gms-mysql (:3306)"]
+        Kafka["gms-kafka (:9092)"]
+    end
+
+    ClientBrowser -->|HTTP :5173| Frontend
+    ClientBrowser -->|HTTP :8080| Backend
+    Backend -->|Dual sqlx Pools| MySQL
+    Backend -->|KRaft Messaging| Kafka

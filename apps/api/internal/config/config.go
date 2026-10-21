@@ -213,7 +213,7 @@ func Load() (*Config, error) {
 			CookieSecure:   boolVal("JWT_COOKIE_SECURE", true),
 		},
 		Security: SecurityConfig{
-			CORSOrigins:      listEnv("CORS_ORIGINS", []string{"http://localhost:5173"}),
+			CORSOrigins:      listEnv("CORS_ORIGINS", []string{"http://localhost:5173", "http://localhost:3000", "http://localhost:3001", "http://localhost:3002", "http://localhost:5174", "http://localhost:6196"}),
 			RateLimitEnabled: boolVal("RATE_LIMIT_ENABLED", true),
 			PublicRateLimit:  intVal("RATE_LIMIT_PUBLIC", 120, 1, 100000),
 			PublicRateWindow: durVal("RATE_LIMIT_PUBLIC_WINDOW", time.Minute),

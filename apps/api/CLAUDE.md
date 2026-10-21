@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for the Go + Gin backend of GrabMySeat. Read this before editing anything under `backend/`.
+Guidance for the Go + Gin backend of GrabMySeat. Read this before editing anything under `apps/api/`.
 
 ## Overview
 
@@ -120,11 +120,11 @@ or pricing, and the connection carries an access token.
 Run all four. Paste real output; never claim a pass you did not observe.
 
 ```bash
-cd backend
+cd apps/api
 gofmt -l .          # must be empty
 go vet ./...        # must be empty
 go build ./...      # must be empty
-go test -race ./... # 9 packages
+go test -race ./...
 ```
 
 `gofmt -l .` printing a filename is a failure. An OpenCode hook also runs `gofmt` and
@@ -150,4 +150,4 @@ Log #2). The separation is enforced by grants (error 1044), not by application c
 ---
 
 **Authority**: `GrabMySeat_DBMS_Mini_Project_Plan.md` → `GRABMYSEAT_DBA_EXECUTION_PROMPT.md`
-**Companion**: [../db/CLAUDE.md](../db/CLAUDE.md), [../frontend/CLAUDE.md](../frontend/CLAUDE.md)
+**Companion**: [../../db/CLAUDE.md](../../db/CLAUDE.md), [../../apps/web/README.md](../../apps/web/README.md)

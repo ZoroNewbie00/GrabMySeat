@@ -12,6 +12,7 @@ import MoviePage from "./pages/Movie.Page";
 import BookingsPage from "./pages/Bookings.Page";
 import AdminPage from "./pages/Admin.Page";
 import ErrorPage from "./pages/404";
+import LegalPage from "./pages/Legal.Page";
 import { SQLInspector } from "./components/SQLInspector/SQLInspector.Component";
 
 function App() {
@@ -24,6 +25,8 @@ function App() {
             <Route path="/movie/:id" element={<MoviePage />} />
             <Route path="/bookings" element={<BookingsPage />} />
             <Route path="/admin" element={<AdminPage />} />
+            <Route path="/legal/privacy" element={<LegalPage />} />
+            <Route path="/legal/terms" element={<LegalPage />} />
             <Route path="*" element={<ErrorPage />} />
           </Routes>
           <SQLInspector />

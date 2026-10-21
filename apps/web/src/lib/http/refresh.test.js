@@ -33,7 +33,7 @@ describe("HTTP client interceptor refresh & retry", () => {
         });
       }
 
-      if (url.endsWith("/bookings")) {
+      if (url.includes("/bookings")) {
         moviesCalls++;
         // First 2 calls return 401
         if (moviesCalls <= 2) {
@@ -59,10 +59,11 @@ describe("HTTP client interceptor refresh & retry", () => {
 
     setAccessToken("stale-token");
 
-    // Launch 2 concurrent calls that both receive 401
+    // Use distinct cache keys so both requests reach the refresh path rather
+    // than being coalesced as one identical GET.
     const [res1, res2] = await Promise.all([
-      request("/bookings"),
-      request("/bookings"),
+      request("/bookings?request=1"),
+      request("/bookings?request=2"),
     ]);
 
     // Exactly one refresh call must have occurred

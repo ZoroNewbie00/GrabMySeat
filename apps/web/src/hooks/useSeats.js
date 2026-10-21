@@ -7,6 +7,7 @@ export const SeatStatus = {
   AVAILABLE: "AVAILABLE",
   LOCKED: "LOCKED",
   BOOKED: "BOOKED",
+  BLOCKED: "BLOCKED",
   UNKNOWN: "UNKNOWN",
 };
 
@@ -18,6 +19,7 @@ export function normaliseSeatStatus(rawStatus) {
   if (rawStatus === "AVAILABLE") return SeatStatus.AVAILABLE;
   if (rawStatus === "LOCKED") return SeatStatus.LOCKED;
   if (rawStatus === "BOOKED") return SeatStatus.BOOKED;
+  if (rawStatus === "BLOCKED") return SeatStatus.BLOCKED;
   return SeatStatus.UNKNOWN;
 }
 
@@ -189,6 +191,8 @@ export function useSeats(showId) {
           screenName: res.screen_name,
           theatreName: res.theatre_name,
           startsAt: res.starts_at,
+          surge_applied: res.surge_applied || false,
+          surge_multiplier: res.surge_multiplier || 1.0,
         });
         dispatch({
           type: "SET_SEATS",
@@ -224,7 +228,12 @@ export function useSeats(showId) {
   // SSE Stream
   const { connectionStatus } = useSeatStream(showId, {
     onUpdate: (event) => {
-      dispatch({ type: "APPLY_DELTA", payload: event });
+      if (event?.changes && event.changes.length > 0) {
+        dispatch({ type: "APPLY_DELTA", payload: event });
+      } else {
+        // Delta had no specific seat list (e.g. broadcast release/cancel/booked event)
+        loadSeats();
+      }
     },
     onReconnect: () => {
       loadSeats();
@@ -256,8 +265,19 @@ export function useSeats(showId) {
     dispatch({ type: "CLEAR_CONFLICT" });
   }, []);
 
+  const seatList = Object.values(state.seatsById);
+  const availableCount = seatList.filter((s) => s.status === SeatStatus.AVAILABLE).length;
+  const lockedCount = seatList.filter((s) => s.status === SeatStatus.LOCKED).length;
+  const bookedCount = seatList.filter((s) => s.status === SeatStatus.BOOKED).length;
+  const counts = {
+    available: seatList.length > 0 ? availableCount : (state.counts?.available ?? 0),
+    locked: seatList.length > 0 ? lockedCount : (state.counts?.locked ?? 0),
+    booked: seatList.length > 0 ? bookedCount : (state.counts?.booked ?? 0),
+    total: seatList.length || (state.counts?.total ?? 100),
+  };
+
   return {
-    seats: Object.values(state.seatsById),
+    seats: seatList,
     seatsById: state.seatsById,
     selectedIds: Array.from(state.selectedIds),
     selectedCount: state.selectedIds.size,
@@ -270,6 +290,7 @@ export function useSeats(showId) {
     showHeader,
     connectionStatus,
     refreshSeats: loadSeats,
+    counts,
   };
 }
 

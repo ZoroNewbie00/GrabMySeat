@@ -33,17 +33,17 @@ type LockResponse struct {
 
 // ShowListItem is one row of the show list.
 type ShowListItem struct {
-	ShowID      int64     `json:"show_id"`
-	MovieID     int64     `json:"movie_id"`
-	MovieName   string    `json:"movie_name"`
-	TheatreName string    `json:"theatre_name"`
-	CityName    string    `json:"city_name"`
-	ScreenName  string    `json:"screen_name"`
-	StartsAt    time.Time `json:"starts_at"`
-	TotalSeats  int       `json:"total_seats"`
-	Available   int       `json:"available"`
-	Locked      int       `json:"locked"`
-	Booked      int       `json:"booked"`
+	ShowID      int64     `db:"ShowID" json:"show_id"`
+	MovieID     int64     `db:"MovieID" json:"movie_id"`
+	MovieName   string    `db:"MovieName" json:"movie_name"`
+	TheatreName string    `db:"TheatreName" json:"theatre_name"`
+	CityName    string    `db:"CityName" json:"city_name"`
+	ScreenName  string    `db:"ScreenName" json:"screen_name"`
+	StartsAt    time.Time `db:"StartsAt" json:"starts_at"`
+	TotalSeats  int       `db:"TotalSeats" json:"total_seats"`
+	Available   int       `db:"Available" json:"available"`
+	Locked      int       `db:"Locked" json:"locked"`
+	Booked      int       `db:"Booked" json:"booked"`
 }
 
 // Seat is one cell of the seat map.
@@ -128,10 +128,10 @@ type BookingSummary struct {
 
 // BookingSeatLine is one seat on a ticket.
 type BookingSeatLine struct {
-	RowLabel   string `json:"row_label"`
-	SeatNumber int    `json:"seat_number"`
-	TierName   string `json:"tier_name"`
-	PricePaid  Amount `json:"price_paid"`
+	RowLabel   string `db:"RowLabel" json:"row_label"`
+	SeatNumber int    `db:"SeatNumber" json:"seat_number"`
+	TierName   string `db:"TierName" json:"tier_name"`
+	PricePaid  Amount `db:"PricePaid" json:"price_paid"`
 }
 
 // BookingDetail is GET /api/bookings/:id, including the e-ticket fields.
@@ -185,11 +185,11 @@ type CancelResult struct {
 
 // FoodItem is one row of GET /api/food.
 type FoodItem struct {
-	ItemID   int64  `json:"item_id"`
-	Name     string `json:"name"`
-	Category string `json:"category"`
-	Price    Amount `json:"price"`
-	Veg      bool   `json:"veg"`
+	ItemID   int64  `db:"ItemID" json:"item_id"`
+	Name     string `db:"Name" json:"name"`
+	Category string `db:"Category" json:"category"`
+	Price    Amount `db:"Price" json:"price"`
+	Veg      bool   `db:"Veg" json:"veg"`
 }
 
 // Movie is one row of the movies list.
@@ -210,9 +210,9 @@ type Movie struct {
 
 // CastMember is one billing line on a movie.
 type CastMember struct {
-	Name         string `json:"name"`
-	Role         string `json:"role"`
-	BillingOrder int    `json:"billing_order"`
+	Name         string `db:"Name" json:"name"`
+	Role         string `db:"Role" json:"role"`
+	BillingOrder int    `db:"BillingOrder" json:"billing_order"`
 }
 
 // MovieRating is the audience average for a movie. AvgRating is nil when no
@@ -234,12 +234,12 @@ type MovieDetailResponse struct {
 
 // Review is a public movie review.
 type Review struct {
-	ReviewID  int64     `json:"review_id"`
-	MovieID   int64     `json:"movie_id"`
-	Reviewer  string    `json:"reviewer"`
-	Rating    int       `json:"rating"`
-	Comment   *string   `json:"comment,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	ReviewID  int64     `db:"ReviewID" json:"review_id"`
+	MovieID   int64     `db:"MovieID" json:"movie_id"`
+	Reviewer  string    `db:"Reviewer" json:"reviewer"`
+	Rating    int       `db:"Rating" json:"rating"`
+	Comment   *string   `db:"Comment" json:"comment,omitempty"`
+	CreatedAt time.Time `db:"CreatedAt" json:"created_at"`
 }
 
 // AddReviewRequest is the body for posting a review.
@@ -287,97 +287,97 @@ type AddFoodRequest struct {
 
 // MovieRevenueRow is one line of the top-movies-per-city report (Q11).
 type MovieRevenueRow struct {
-	CityName   string `json:"city_name"`
-	MovieTitle string `json:"movie_title"`
-	Revenue    Amount `json:"revenue"`
-	RankInCity int    `json:"rank_in_city"`
+	CityName   string `db:"CityName" json:"city_name"`
+	MovieTitle string `db:"MovieTitle" json:"movie_title"`
+	Revenue    Amount `db:"Revenue" json:"revenue"`
+	RankInCity int    `db:"RankInCity" json:"rank_in_city"`
 }
 
 // OccupancyRow is one show's fill rate (Q13).
 type OccupancyRow struct {
-	ShowID        int64   `json:"show_id"`
-	MovieTitle    string  `json:"movie_title"`
-	TheatreName   string  `json:"theatre_name"`
-	StartsAt      string  `json:"starts_at"`
-	TotalSeats    int     `json:"total_seats"`
-	OccupiedSeats int     `json:"occupied_seats"`
-	OccupancyPct  float64 `json:"occupancy_pct"`
+	ShowID        int64   `db:"ShowID" json:"show_id"`
+	MovieTitle    string  `db:"MovieTitle" json:"movie_title"`
+	TheatreName   string  `db:"TheatreName" json:"theatre_name"`
+	StartsAt      string  `db:"StartsAt" json:"starts_at"`
+	TotalSeats    int     `db:"TotalSeats" json:"total_seats"`
+	OccupiedSeats int     `db:"OccupiedSeats" json:"occupied_seats"`
+	OccupancyPct  float64 `db:"OccupancyPct" json:"occupancy_pct"`
 }
 
 // TheatreOccupancyRow is a theatre whose average fill beats its own city (Q6).
 type TheatreOccupancyRow struct {
-	TheatreID    int64   `json:"theatre_id"`
-	TheatreName  string  `json:"theatre_name"`
-	CityName     string  `json:"city_name"`
-	OccupancyPct float64 `json:"occupancy_pct"`
+	TheatreID    int64   `db:"TheatreID" json:"theatre_id"`
+	TheatreName  string  `db:"TheatreName" json:"theatre_name"`
+	CityName     string  `db:"CityName" json:"city_name"`
+	OccupancyPct float64 `db:"OccupancyPct" json:"occupancy_pct"`
 }
 
 // CouponUsageRow is the coupon report (Q14). IsActive uses the MySQL 0/1 shape.
 type CouponUsageRow struct {
-	CouponID      int64  `json:"coupon_id"`
-	Code          string `json:"code"`
-	DiscountType  string `json:"discount_type"`
-	DiscountValue Amount `json:"discount_value"`
-	UsedCount     int    `json:"used_count"`
-	MaxUses       int    `json:"max_uses"`
-	IsActive      bool   `json:"is_active"`
-	Redemptions   int    `json:"redemptions"`
-	DiscountGiven Amount `json:"discount_given"`
+	CouponID      int64  `db:"CouponID" json:"coupon_id"`
+	Code          string `db:"Code" json:"code"`
+	DiscountType  string `db:"DiscountType" json:"discount_type"`
+	DiscountValue Amount `db:"DiscountValue" json:"discount_value"`
+	UsedCount     int    `db:"UsedCount" json:"used_count"`
+	MaxUses       int    `db:"MaxUses" json:"max_uses"`
+	IsActive      bool   `db:"IsActive" json:"is_active"`
+	Redemptions   int    `db:"Redemptions" json:"redemptions"`
+	DiscountGiven Amount `db:"DiscountGiven" json:"discount_given"`
 }
 
 // FoodPopularityRow is the food report (Q19).
 type FoodPopularityRow struct {
-	ItemID   int64  `json:"item_id"`
-	Name     string `json:"name"`
-	Category string `json:"category"`
-	Quantity int    `json:"quantity"`
-	Orders   int    `json:"orders"`
-	Revenue  Amount `json:"revenue"`
+	ItemID   int64  `db:"ItemID" json:"item_id"`
+	Name     string `db:"Name" json:"name"`
+	Category string `db:"Category" json:"category"`
+	Quantity int    `db:"Quantity" json:"quantity"`
+	Orders   int    `db:"Orders" json:"orders"`
+	Revenue  Amount `db:"Revenue" json:"revenue"`
 }
 
 // RefundSummaryRow is the cancellation report (Q17). RefundRatio is the fraction
 // of the pre-cancellation total that was returned.
 type RefundSummaryRow struct {
-	RevenueMonth      string   `json:"revenue_month"`
-	CancelledBookings int      `json:"cancelled_bookings"`
-	RefundAmount      Amount   `json:"refund_amount"`
-	AvgRefundPercent  float64  `json:"avg_refund_percent"`
-	RefundRatio       *float64 `json:"refund_ratio"`
+	RevenueMonth      string   `db:"RevenueMonth" json:"revenue_month"`
+	CancelledBookings int      `db:"CancelledBookings" json:"cancelled_bookings"`
+	RefundAmount      Amount   `db:"RefundAmount" json:"refund_amount"`
+	AvgRefundPercent  float64  `db:"AvgRefundPercent" json:"avg_refund_percent"`
+	RefundRatio       *float64 `db:"RefundRatio" json:"refund_ratio"`
 }
 
 // ActivityRow is one line of the Q18 timeline, either a confirmation or a
 // cancellation; which one is the Event column.
 type ActivityRow struct {
-	BookingID  int64     `json:"booking_id"`
-	Event      string    `json:"event"`
-	MovieTitle string    `json:"movie_title"`
-	Amount     Amount    `json:"amount"`
-	HappenedAt time.Time `json:"happened_at"`
+	BookingID  int64     `db:"BookingID" json:"booking_id"`
+	Event      string    `db:"Event" json:"event"`
+	MovieTitle string    `db:"MovieTitle" json:"movie_title"`
+	Amount     Amount    `db:"Amount" json:"amount"`
+	HappenedAt time.Time `db:"HappenedAt" json:"happened_at"`
 }
 
 // TitleWithoutShows is one alert row (Q4).
 type TitleWithoutShows struct {
-	MovieID     int64   `json:"movie_id"`
-	Title       string  `json:"title"`
-	ReleaseDate *string `json:"release_date"`
+	MovieID     int64   `db:"MovieID" json:"movie_id"`
+	Title       string  `db:"Title" json:"title"`
+	ReleaseDate *string `db:"ReleaseDate" json:"release_date"`
 }
 
 // InactiveCustomer is one account that never booked (Q8).
 type InactiveCustomer struct {
-	UserID    int64  `json:"user_id"`
-	Name      string `json:"name"`
-	CreatedAt string `json:"created_at"`
+	UserID    int64  `db:"UserID" json:"user_id"`
+	Name      string `db:"Name" json:"name"`
+	CreatedAt string `db:"CreatedAt" json:"created_at"`
 }
 
 // AuditRow is one append-only audit_log entry, visible to admins only.
 type AuditRow struct {
-	LogID     int64     `json:"log_id"`
-	Entity    string    `json:"entity"`
-	EntityID  int64     `json:"entity_id"`
-	OldStatus string    `json:"old_status"`
-	NewStatus string    `json:"new_status"`
-	ChangedBy int64     `json:"changed_by"`
-	ChangedAt time.Time `json:"changed_at"`
+	LogID     int64     `db:"LogID" json:"log_id"`
+	Entity    string    `db:"Entity" json:"entity"`
+	EntityID  int64     `db:"EntityID" json:"entity_id"`
+	OldStatus *string   `db:"OldStatus" json:"old_status"`
+	NewStatus string    `db:"NewStatus" json:"new_status"`
+	ChangedBy *int64    `db:"ChangedBy" json:"changed_by"`
+	ChangedAt time.Time `db:"ChangedAt" json:"changed_at"`
 }
 
 // RevenueRow is one row of the revenue report.

@@ -30,7 +30,7 @@ the routine is dropped (`verify.sh` §14 proves both the wipe and the recovery).
 Do **not** invent migrations that guess at the schema, and do not resolve an ambiguous spec
 silently — record it as a deviation in `DBA_REPORT.md` instead.
 
-`backend/internal/repository/queries.sql` is the **sqlc query source**, not a migration.
+`apps/api/internal/repository/queries.sql` is the **sqlc query source**, not a migration.
 
 ## Two Accounts, Least Privilege
 
@@ -139,4 +139,4 @@ SHOW VARIABLES LIKE 'event_scheduler';
 ---
 
 **Authority**: [`../GRABMYSEAT_DBA_EXECUTION_PROMPT.md`](../GRABMYSEAT_DBA_EXECUTION_PROMPT.md)
-**Companion**: [../backend/CLAUDE.md](../backend/CLAUDE.md), [../.opencode/CLAUDE.md](../.opencode/CLAUDE.md)
+**Companion**: [../apps/api/CLAUDE.md](../apps/api/CLAUDE.md), [../.opencode/CLAUDE.md](../.opencode/CLAUDE.md)

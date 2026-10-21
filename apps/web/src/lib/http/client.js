@@ -123,6 +123,7 @@ async function parseResponse(response) {
 const DEFAULT_TIMEOUT_MS = 30000;
 const MAX_GET_RETRIES = 2;
 const RETRY_BACKOFF_MS = [500, 1500];
+const inFlightGetRequests = new Map();
 
 /**
  * @param {string} path   Path relative to apiBase (e.g. "/movies")
@@ -144,99 +145,121 @@ export async function request(path, options = {}) {
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
 
-  const controller = new AbortController();
-  const externalSignal = options.signal;
+  const executeRequest = async () => {
+    const controller = new AbortController();
+    const externalSignal = options.signal;
 
-  // Link external abort signal
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      controller.abort();
-    } else {
-      externalSignal.addEventListener("abort", () => controller.abort(), {
-        once: true,
-      });
-    }
-  }
-
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  let response;
-  try {
-    response = await fetch(`${environment.apiBase}${path}`, {
-      method,
-      credentials: "include",
-      headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: controller.signal,
-    });
-  } catch (cause) {
-    clearTimeout(timer);
-    if (cause.name === "AbortError") {
-      if (externalSignal && externalSignal.aborted) {
-        throw toApiError(0, { code: ErrorCode.ABORTED, error: "Request cancelled." });
-      }
-      throw toApiError(0, { code: ErrorCode.TIMEOUT, error: "Request timed out." });
-    }
-    throw toApiError(0, { code: ErrorCode.NETWORK, error: "Can't reach the server." });
-  }
-  clearTimeout(timer);
-
-  // ── 401 → single-flight refresh → replay (only for non-auth routes) ────
-  if (
-    response.status === 401 &&
-    !isAuthRoute
-  ) {
-    const refreshed = await attemptRefresh();
-    if (refreshed) {
-      // Replay with the new token
-      const replayHeaders = { ...headers };
-      if (accessToken) replayHeaders.Authorization = `Bearer ${accessToken}`;
-
-      try {
-        response = await fetch(`${environment.apiBase}${path}`, {
-          method,
-          credentials: "include",
-          headers: replayHeaders,
-          body: options.body === undefined
-            ? undefined
-            : JSON.stringify(options.body),
-          signal: externalSignal,
+    // Link external abort signal
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener("abort", () => controller.abort(), {
+          once: true,
         });
-      } catch (cause) {
-        if (cause.name === "AbortError") {
+      }
+    }
+
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    let response;
+    try {
+      response = await fetch(`${environment.apiBase}${path}`, {
+        method,
+        credentials: "include",
+        headers,
+        cache: "no-store",
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        signal: controller.signal,
+      });
+    } catch (cause) {
+      clearTimeout(timer);
+      if (cause.name === "AbortError") {
+        if (externalSignal && externalSignal.aborted) {
           throw toApiError(0, { code: ErrorCode.ABORTED, error: "Request cancelled." });
         }
-        throw toApiError(0, { code: ErrorCode.NETWORK, error: "Can't reach the server." });
+        throw toApiError(0, { code: ErrorCode.TIMEOUT, error: "Request timed out." });
+      }
+      throw toApiError(0, { code: ErrorCode.NETWORK, error: "Can't reach the server." });
+    }
+    clearTimeout(timer);
+
+    // ── 401 → single-flight refresh → replay (only for non-auth routes) ────
+    if (response.status === 401 && !isAuthRoute) {
+      const refreshed = await attemptRefresh();
+      if (refreshed) {
+        const replayHeaders = { ...headers };
+        if (accessToken) replayHeaders.Authorization = `Bearer ${accessToken}`;
+
+        try {
+          response = await fetch(`${environment.apiBase}${path}`, {
+            method,
+            credentials: "include",
+            headers: replayHeaders,
+            cache: "no-store",
+            body: options.body === undefined ? undefined : JSON.stringify(options.body),
+            signal: externalSignal,
+          });
+        } catch (cause) {
+          if (cause.name === "AbortError") {
+            throw toApiError(0, { code: ErrorCode.ABORTED, error: "Request cancelled." });
+          }
+          throw toApiError(0, { code: ErrorCode.NETWORK, error: "Can't reach the server." });
+        }
       }
     }
-    // If refresh failed, onSessionExpired already fired; parse the 401 normally.
-  }
 
-  // ── GET retry on 503 RETRY (idempotent reads only, up to 2 retries) ────
-  if (method === "GET" && response.status === 503) {
-    for (let attempt = 0; attempt < MAX_GET_RETRIES; attempt++) {
-      await sleep(RETRY_BACKOFF_MS[attempt] || 1500);
-      try {
-        response = await fetch(`${environment.apiBase}${path}`, {
-          method,
-          credentials: "include",
-          headers,
-          signal: externalSignal,
-        });
-        if (response.status !== 503) break;
-      } catch {
-        break;
+    // ── GET retry on 503 RETRY (idempotent reads only, up to 2 retries) ────
+    if (method === "GET" && response.status === 503) {
+      for (let attempt = 0; attempt < MAX_GET_RETRIES; attempt++) {
+        await sleep(RETRY_BACKOFF_MS[attempt] || 1500);
+        try {
+          response = await fetch(`${environment.apiBase}${path}`, {
+            method,
+            credentials: "include",
+            headers,
+            signal: externalSignal,
+          });
+          if (response.status !== 503) break;
+        } catch {
+          break;
+        }
       }
+    }
+
+    // Log non-auth requests in dev mode
+    if (environment.debugHttp && !isAuthRoute) {
+      // eslint-disable-next-line no-console
+      console.debug(`[HTTP] ${method} ${path} → ${response.status}`);
+    }
+
+    return parseResponse(response);
+  };
+
+  const shouldCoalesceGet =
+    method === "GET" &&
+    !isAuthRoute &&
+    !options.body &&
+    !options.idempotencyKey &&
+    !options.signal;
+
+  if (shouldCoalesceGet) {
+    const cacheKey = `${method}:${path}:${accessToken || "anonymous"}`;
+    if (inFlightGetRequests.has(cacheKey)) {
+      return inFlightGetRequests.get(cacheKey);
+    }
+
+    const pending = executeRequest();
+    inFlightGetRequests.set(cacheKey, pending);
+
+    try {
+      return await pending;
+    } finally {
+      inFlightGetRequests.delete(cacheKey);
     }
   }
 
-  // Log non-auth requests in dev mode
-  if (environment.debugHttp && !isAuthRoute) {
-    // eslint-disable-next-line no-console
-    console.debug(`[HTTP] ${method} ${path} → ${response.status}`);
-  }
-
-  return parseResponse(response);
+  return executeRequest();
 }
 
 function sleep(ms) {

@@ -93,6 +93,27 @@ export const REAL_MOVIE_DATA = {
       { name: "Christopher Nolan", role: "Director", image: "/xuAIuYSmsUzKlUMBFGVZaWsY3Z5.jpg" }
     ]
   },
+  "Dangal": {
+    tmdb_id: 360814,
+    imdb_id: "tt5074352",
+    title: "Dangal",
+    rating: 8.3,
+    runtime: 161,
+    release_date: "2016-12-23",
+    certificate: "U",
+    poster_path: "https://upload.wikimedia.org/wikipedia/en/9/99/Dangal_Poster.jpg",
+    backdrop_path: "https://image.tmdb.org/t/p/w1280/l0fNAHLOFReQJsxCOmGWvJDnimn.jpg",
+    genres: "Action, Biography, Drama",
+    languages: "Hindi",
+    overview: "Former wrestler Mahavir Singh Phogat and his two wrestler daughters struggle towards glory at the Commonwealth Games in the face of societal oppression and bureaucratic indifference, proving that daughters are no less than sons.",
+    cast: [
+      { name: "Aamir Khan", role: "Mahavir Singh Phogat", image: "/p8FsLq5s4h90Ym4o3R0k9n9oQ4C7.jpg" },
+      { name: "Fatima Sana Shaikh", role: "Geeta Phogat", image: "/v4FsLq5s4h90Ym4o3R0k9n9oQ4I3.jpg" },
+      { name: "Sanya Malhotra", role: "Babita Kumari", image: "/w5FsLq5s4h90Ym4o3R0k9n9oQ4J4.jpg" },
+      { name: "Sakshi Tanwar", role: "Daya Shobha Kaur", image: "/x6FsLq5s4h90Ym4o3R0k9n9oQ4K5.jpg" },
+      { name: "Nitesh Tiwari", role: "Director", image: "/y7FsLq5s4h90Ym4o3R0k9n9oQ4L6.jpg" }
+    ]
+  },
   "3 Idiots": {
     tmdb_id: 20453,
     imdb_id: "tt1187043",
@@ -101,8 +122,8 @@ export const REAL_MOVIE_DATA = {
     runtime: 170,
     release_date: "2009-12-25",
     certificate: "U",
-    poster_path: "/66A9MqXOyVFCssoloscw79z8OtQ.jpg",
-    backdrop_path: "/u7kuUeq94u7i09d1mNn920c5k9P.jpg",
+    poster_path: "/66A9MqXOyVFCssoloscw79z8Tew.jpg",
+    backdrop_path: "/u7kuUaySqXBVAtqEl9vkTkAzHV9.jpg",
     genres: "Comedy, Drama",
     languages: "Hindi, English",
     overview: "Two friends are searching for their long lost companion Rancho. They revisit their college days at Imperial College of Engineering and recall the memories of their friend who inspired them to think differently, challenge the status quo, and follow their true passions.",
@@ -113,27 +134,6 @@ export const REAL_MOVIE_DATA = {
       { name: "Kareena Kapoor", role: "Pia Sahastrabuddhe", image: "/s1FsLq5s4h90Ym4o3R0k9n9oQ4F0.jpg" },
       { name: "Boman Irani", role: "Viru Sahastrabuddhe (Virus)", image: "/t2FsLq5s4h90Ym4o3R0k9n9oQ4G1.jpg" },
       { name: "Rajkumar Hirani", role: "Director", image: "/u3FsLq5s4h90Ym4o3R0k9n9oQ4H2.jpg" }
-    ]
-  },
-  "Dangal": {
-    tmdb_id: 360814,
-    imdb_id: "tt5074352",
-    title: "Dangal",
-    rating: 8.3,
-    runtime: 161,
-    release_date: "2016-12-23",
-    certificate: "U",
-    poster_path: "/l0q6ahLWuhgKGbrSpHYv24eeTha.jpg",
-    backdrop_path: "/9t0h6s54nUqH4x9N26JtXhV3m1g.jpg",
-    genres: "Action, Biography, Drama",
-    languages: "Hindi",
-    overview: "Former wrestler Mahavir Singh Phogat and his two wrestler daughters struggle towards glory at the Commonwealth Games in the face of societal oppression and bureaucratic indifference, proving that daughters are no less than sons.",
-    cast: [
-      { name: "Aamir Khan", role: "Mahavir Singh Phogat", image: "/p8FsLq5s4h90Ym4o3R0k9n9oQ4C7.jpg" },
-      { name: "Fatima Sana Shaikh", role: "Geeta Phogat", image: "/v4FsLq5s4h90Ym4o3R0k9n9oQ4I3.jpg" },
-      { name: "Sanya Malhotra", role: "Babita Kumari", image: "/w5FsLq5s4h90Ym4o3R0k9n9oQ4J4.jpg" },
-      { name: "Sakshi Tanwar", role: "Daya Shobha Kaur", image: "/x6FsLq5s4h90Ym4o3R0k9n9oQ4K5.jpg" },
-      { name: "Nitesh Tiwari", role: "Director", image: "/y7FsLq5s4h90Ym4o3R0k9n9oQ4L6.jpg" }
     ]
   },
   "RRR": {
@@ -273,11 +273,21 @@ export function enrichMovie(movie) {
   );
   if (!match) return movie;
 
+  const isBrokenPoster = !movie.poster_path ||
+    movie.poster_path.includes("66A9MqXOyVFCssoloscw79z8OtQ") ||
+    movie.poster_path.includes("l0q6ahLWuhgKGbrSpHYv24eeTha") ||
+    (movie.title === "Dangal" && !movie.poster_path.startsWith("http"));
+
+  const isBrokenBackdrop = !movie.backdrop_path ||
+    movie.backdrop_path.includes("u7kuUeq94u7i09d1mNn920c5k9P") ||
+    movie.backdrop_path.includes("9t0h6s54nUqH4x9N26JtXhV3m1g") ||
+    (movie.title === "Dangal" && !movie.backdrop_path.startsWith("http"));
+
   return {
     ...movie,
     rating: movie.rating && Number(movie.rating) > 0 ? movie.rating : match.rating,
-    poster_path: movie.poster_path || match.poster_path,
-    backdrop_path: movie.backdrop_path || match.backdrop_path,
+    poster_path: isBrokenPoster ? match.poster_path : movie.poster_path,
+    backdrop_path: isBrokenBackdrop ? match.backdrop_path : movie.backdrop_path,
     overview: (movie.overview && movie.overview.length > 80) ? movie.overview : match.overview,
     certificate: movie.certificate || match.certificate,
     runtime: movie.runtime || match.runtime,

@@ -15,7 +15,7 @@ ALTER TABLE movies ADD FULLTEXT KEY ft_movies (title, overview);
 ALTER TABLE audit_log ADD COLUMN prev_hash CHAR(64) NULL, ADD COLUMN entry_hash CHAR(64) NULL;
 
 -- 4. Extend users with TOTP 2FA columns (Idea 19)
-ALTER TABLE users ADD COLUMN totp_secret VARCHAR(64) NULL, ADD COLUMN totp_enabled TINYINT(1) NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN totp_secret VARCHAR(64) NULL, ADD COLUMN totp_enabled TINYINT NOT NULL DEFAULT 0;
 
 -- 5. Loyalty Ledger Table (Idea 12)
 CREATE TABLE IF NOT EXISTS loyalty_ledger (
@@ -118,6 +118,25 @@ BEGIN
   END IF;
 END$$
 
+DROP PROCEDURE IF EXISTS sp_redeem_loyalty_points$$
+CREATE PROCEDURE sp_redeem_loyalty_points(
+  IN p_user_id INT UNSIGNED,
+  IN p_booking_id BIGINT UNSIGNED,
+  IN p_points INT
+)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_cur_balance INT DEFAULT 0;
+  SELECT COALESCE(SUM(points), 0) INTO v_cur_balance FROM loyalty_ledger WHERE user_id = p_user_id;
+  IF p_points > v_cur_balance THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Insufficient loyalty points balance';
+  END IF;
+  IF p_points > 0 THEN
+    INSERT INTO loyalty_ledger (user_id, booking_id, points, reason)
+    VALUES (p_user_id, p_booking_id, -p_points, 'REDEEM');
+  END IF;
+END$$
+
 -- 10. Seat blocking procedures (Idea 7)
 DROP PROCEDURE IF EXISTS sp_block_seat$$
 CREATE PROCEDURE sp_block_seat(
@@ -188,10 +207,10 @@ BEGIN
     t.theatre_id,
     DATE(sh.show_datetime) AS s_date,
     COUNT(DISTINCT sh.show_id) AS total_shows,
-    COUNT(bs.booking_seat_id) AS total_tickets_sold,
+    COUNT(bs.show_seat_id) AS total_tickets_sold,
     COALESCE(SUM(bs.price_paid), 0.00) AS total_revenue,
     ROUND(
-      COUNT(bs.booking_seat_id) * 100.0 / NULLIF(COUNT(DISTINCT sh.show_id) * AVG(scr.total_seats), 0),
+      COUNT(bs.show_seat_id) * 100.0 / NULLIF(COUNT(DISTINCT sh.show_id) * AVG(scr.total_seats), 0),
       2
     ) AS avg_occupancy,
     NOW()
@@ -224,10 +243,10 @@ DROP PROCEDURE IF EXISTS sp_send_show_reminders$$
 CREATE PROCEDURE sp_send_show_reminders()
 SQL SECURITY DEFINER
 BEGIN
-  INSERT INTO notifications (user_id, title, message)
+  INSERT INTO notifications (user_id, type, message)
   SELECT DISTINCT
     b.user_id,
-    'Show Starting Soon!',
+    'SHOW_REMINDER',
     CONCAT('Your show for "', m.title, '" begins in less than 2 hours (at ', DATE_FORMAT(s.show_datetime, '%h:%i %p'), '). Get ready!')
   FROM bookings b
   JOIN shows s ON s.show_id = b.show_id
@@ -237,7 +256,7 @@ BEGIN
     AND NOT EXISTS (
       SELECT 1 FROM notifications n
        WHERE n.user_id = b.user_id
-         AND n.title = 'Show Starting Soon!'
+         AND n.type = 'SHOW_REMINDER'
          AND n.created_at >= NOW() - INTERVAL 4 HOUR
     );
 END$$

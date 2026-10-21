@@ -1,11 +1,13 @@
 import { Dialog, Transition } from "@headlessui/react";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState, useRef, useCallback } from "react";
+import { BiChevronDown, BiLogOut } from "react-icons/bi";
 import { useGoogleLogin } from "@react-oauth/google";
 import { useAuth } from "../../context/Auth.context";
 import { describeApiError } from "../../lib/http/errors";
 import * as authService from "../../services/authService";
+import { loyaltyService } from "../../services/loyaltyService";
 
-const CustomModal = () => {
+const CustomModal = ({ trigger = true, openRequest = 0, onClose, loyaltyPoints = null }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isRegistering, setIsRegistering] = useState(false);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
@@ -16,14 +18,74 @@ const CustomModal = () => {
   const [errorMsg, setErrorMsg] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [points, setPoints] = useState(loyaltyPoints);
+  const userMenuRef = useRef(null);
 
   const { user, isAuthenticated, login, register, loginWithGoogle, logout } = useAuth();
+
+  const fetchLoyalty = useCallback(() => {
+    if (!isAuthenticated) return;
+    loyaltyService
+      .getLoyalty()
+      .then((data) => {
+        if (data && typeof data.balance === "number") {
+          setPoints(data.balance);
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (loyaltyPoints !== null && loyaltyPoints !== undefined) {
+      setPoints(loyaltyPoints);
+    }
+  }, [loyaltyPoints]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchLoyalty();
+      const handleLoyaltyUpdate = (e) => {
+        if (e?.detail?.earned && typeof e.detail.earned === "number") {
+          setPoints((prev) => (prev ?? 0) + e.detail.earned);
+        }
+        fetchLoyalty();
+      };
+      window.addEventListener("loyalty-updated", handleLoyaltyUpdate);
+      window.addEventListener("booking-confirmed", handleLoyaltyUpdate);
+      return () => {
+        window.removeEventListener("loyalty-updated", handleLoyaltyUpdate);
+        window.removeEventListener("booking-confirmed", handleLoyaltyUpdate);
+      };
+    } else {
+      setPoints(null);
+    }
+  }, [isAuthenticated, fetchLoyalty]);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  useEffect(() => {
+    if (openRequest > 0) {
+      setIsOpen(true);
+      setErrorMsg(null);
+      setSuccessMsg(null);
+    }
+  }, [openRequest]);
 
   const closeModal = () => {
     setIsOpen(false);
     setErrorMsg(null);
     setSuccessMsg(null);
     setIsForgotPassword(false);
+    onClose?.();
   };
 
   const openModal = () => {
@@ -113,37 +175,97 @@ const CustomModal = () => {
         closeModal();
       }
     } catch (err) {
-      const desc = describeApiError(err);
+      const desc = describeApiError(
+        err,
+        !isRegistering && !isForgotPassword ? "login" : null
+      );
       setErrorMsg(desc.message);
     } finally {
       setLoading(false);
     }
   };
 
-  if (isAuthenticated && user) {
-    return (
-      <div className="flex items-center gap-3">
-        <span className="text-white text-sm font-medium">
-          Hi, {user.name || user.email?.split("@")[0] || "User"}
-        </span>
-        <button
-          onClick={logout}
-          className="bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs px-2.5 py-1 rounded transition"
-        >
-          Logout
-        </button>
-      </div>
-    );
-  }
-
   return (
     <>
-      <button
-        onClick={openModal}
-        className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 text-sm font-medium rounded transition"
-      >
-        Sign In
-      </button>
+      {trigger &&
+        (isAuthenticated && user ? (
+          <div className="relative" ref={userMenuRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setUserMenuOpen((prev) => {
+                  const next = !prev;
+                  if (next) fetchLoyalty();
+                  return next;
+                });
+              }}
+              className="flex items-center gap-1.5 text-sm font-medium text-neutral-200 hover:text-white transition cursor-pointer select-none py-1 focus:outline-none group"
+            >
+              <span>Hi, {user.name || user.email?.split("@")[0] || "User"}</span>
+              <BiChevronDown
+                className={`text-neutral-400 text-base transition-transform duration-200 group-hover:text-white ${
+                  userMenuOpen ? "rotate-180 text-white" : ""
+                }`}
+              />
+            </button>
+
+            {userMenuOpen && (
+              <div className="absolute right-0 top-full mt-2 w-56 bg-neutral-900 border border-neutral-800 rounded-xl shadow-2xl overflow-hidden z-50 p-2 divide-y divide-neutral-800/80">
+                <div className="px-2.5 py-2">
+                  <p className="text-xs font-semibold text-white truncate">
+                    {user.name || "Customer"}
+                  </p>
+                  {user.email && (
+                    <p className="text-[11px] text-neutral-400 truncate mt-0.5">
+                      {user.email}
+                    </p>
+                  )}
+                </div>
+
+                {/* Rewards / Points section above Logout */}
+                <div className="py-2 px-1">
+                  <div className="px-2.5 py-2 rounded-lg bg-neutral-950/70 border border-neutral-800 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block">
+                        Rewards Balance
+                      </span>
+                      <span className="text-[11px] text-neutral-500">
+                        Loyalty Points
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-sm font-bold text-white tracking-tight">
+                        {points ?? 0}
+                      </span>
+                      <span className="text-[11px] text-neutral-400 ml-1 font-medium">pts</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-1.5 px-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      logout();
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-red-400 hover:text-red-300 hover:bg-red-950/30 rounded-lg transition text-left cursor-pointer"
+                  >
+                    <BiLogOut className="text-sm" />
+                    <span>Logout</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <button
+            onClick={openModal}
+            className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 text-sm font-medium rounded transition"
+          >
+            Sign In
+          </button>
+        ))}
 
       <Transition appear show={isOpen} as={Fragment}>
         <Dialog as="div" className="fixed inset-0 z-50 overflow-y-auto" onClose={closeModal}>

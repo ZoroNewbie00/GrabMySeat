@@ -9,80 +9,80 @@ import "time"
 
 // AdminCity is one row of the cities table.
 type AdminCity struct {
-	CityID   int64  `json:"city_id"`
-	Name     string `json:"name"`
-	State    string `json:"state"`
-	IsActive bool   `json:"is_active"`
+	CityID   int64  `db:"CityID" json:"city_id"`
+	Name     string `db:"Name" json:"name"`
+	State    string `db:"State" json:"state"`
+	IsActive bool   `db:"IsActive" json:"is_active"`
 }
 
 // AdminTheatre is one row of the theatres table.
 type AdminTheatre struct {
-	TheatreID int64   `json:"theatre_id"`
-	CityID    int64   `json:"city_id"`
-	Name      string  `json:"name"`
-	Address   *string `json:"address"`
-	IsActive  bool    `json:"is_active"`
+	TheatreID int64   `db:"TheatreID" json:"theatre_id"`
+	CityID    int64   `db:"CityID" json:"city_id"`
+	Name      string  `db:"Name" json:"name"`
+	Address   *string `db:"Address" json:"address"`
+	IsActive  bool    `db:"IsActive" json:"is_active"`
 }
 
 // AdminMovie is the editable core of a movies row. Genres, languages and cast
 // live in their link tables and are not part of this DTO.
 type AdminMovie struct {
-	MovieID     int64    `json:"movie_id"`
-	TmdbID      *int64   `json:"tmdb_id"`
-	Title       string   `json:"title"`
-	Overview    *string  `json:"overview"`
-	Runtime     int      `json:"runtime"`
-	ReleaseDate *string  `json:"release_date"`
-	Rating      *float64 `json:"rating"`
-	PosterPath  *string  `json:"poster_path"`
-	Backdrop    *string  `json:"backdrop_path"`
-	Certificate *string  `json:"certificate"`
-	IsActive    bool     `json:"is_active"`
+	MovieID     int64    `db:"MovieID" json:"movie_id"`
+	TmdbID      *int64   `db:"TmdbID" json:"tmdb_id"`
+	Title       string   `db:"Title" json:"title"`
+	Overview    *string  `db:"Overview" json:"overview"`
+	Runtime     int      `db:"Runtime" json:"runtime"`
+	ReleaseDate *string  `db:"ReleaseDate" json:"release_date"`
+	Rating      *float64 `db:"Rating" json:"rating"`
+	PosterPath  *string  `db:"PosterPath" json:"poster_path"`
+	Backdrop    *string  `db:"BackdropPath" json:"backdrop_path"`
+	Certificate *string  `db:"Certificate" json:"certificate"`
+	IsActive    bool     `db:"IsActive" json:"is_active"`
 }
 
 // AdminShow is one row of the shows table.
 type AdminShow struct {
-	ShowID       int64     `json:"show_id"`
-	MovieID      int64     `json:"movie_id"`
-	ScreenID     int64     `json:"screen_id"`
-	ShowDatetime time.Time `json:"show_datetime"`
-	DurationMin  int       `json:"duration_min"`
-	BasePrice    Amount    `json:"base_price"`
-	Status       string    `json:"status"`
+	ShowID       int64     `db:"ShowID" json:"show_id"`
+	MovieID      int64     `db:"MovieID" json:"movie_id"`
+	ScreenID     int64     `db:"ScreenID" json:"screen_id"`
+	ShowDatetime time.Time `db:"ShowDatetime" json:"show_datetime"`
+	DurationMin  int       `db:"DurationMin" json:"duration_min"`
+	BasePrice    Amount    `db:"BasePrice" json:"base_price"`
+	Status       string    `db:"Status" json:"status"`
 }
 
 // AdminPricingRule is one day_type/time_band multiplier row.
 type AdminPricingRule struct {
-	RuleID     int64  `json:"rule_id"`
-	DayType    string `json:"day_type"`
-	TimeBand   string `json:"time_band"`
-	Multiplier Amount `json:"multiplier"`
+	RuleID     int64  `db:"RuleID" json:"rule_id"`
+	DayType    string `db:"DayType" json:"day_type"`
+	TimeBand   string `db:"TimeBand" json:"time_band"`
+	Multiplier Amount `db:"Multiplier" json:"multiplier"`
 }
 
 // AdminCoupon is one row of the coupons table. UsedCount is returned but never
 // editable: it belongs to the redemption ledger.
 type AdminCoupon struct {
-	CouponID      int64     `json:"coupon_id"`
-	Code          string    `json:"code"`
-	DiscountType  string    `json:"discount_type"`
-	DiscountValue Amount    `json:"discount_value"`
-	MinAmount     Amount    `json:"min_amount"`
-	MaxUses       int       `json:"max_uses"`
-	UsedCount     int       `json:"used_count"`
-	ValidFrom     time.Time `json:"valid_from"`
-	ValidTo       time.Time `json:"valid_to"`
-	IsActive      bool      `json:"is_active"`
+	CouponID      int64     `db:"CouponID" json:"coupon_id"`
+	Code          string    `db:"Code" json:"code"`
+	DiscountType  string    `db:"DiscountType" json:"discount_type"`
+	DiscountValue Amount    `db:"DiscountValue" json:"discount_value"`
+	MinAmount     Amount    `db:"MinAmount" json:"min_amount"`
+	MaxUses       int       `db:"MaxUses" json:"max_uses"`
+	UsedCount     int       `db:"UsedCount" json:"used_count"`
+	ValidFrom     time.Time `db:"ValidFrom" json:"valid_from"`
+	ValidTo       time.Time `db:"ValidTo" json:"valid_to"`
+	IsActive      bool      `db:"IsActive" json:"is_active"`
 }
 
 // AdminFoodItem is one row of the food_items table.
 type AdminFoodItem struct {
-	ItemID    int64  `json:"item_id"`
-	Name      string `json:"name"`
-	Category  string `json:"category"`
-	Price     Amount `json:"price"`
-	IsVeg     bool   `json:"is_veg"`
-	Available bool   `json:"available"`
-	IsActive  bool   `json:"is_active"`
+	ItemID    int64  `db:"ItemID" json:"item_id"`
+	Name      string `db:"Name" json:"name"`
+	Category  string `db:"Category" json:"category"`
+	Price     Amount `db:"Price" json:"price"`
+	IsVeg     bool   `db:"IsVeg" json:"is_veg"`
+	Available bool   `db:"Available" json:"available"`
+	IsActive  bool   `db:"IsActive" json:"is_active"`
 }
 
 // The request bodies for create and update. Every field maps to an editable

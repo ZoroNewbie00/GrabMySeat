@@ -63,21 +63,11 @@ export const AuthProvider = ({ children }) => {
           }
         }
       } catch (err) {
-        // Fallback to localStorage (e.g. Google OAuth user)
+        // Refresh failed: session is expired or invalid. Clean up state.
         if (isMounted) {
-          try {
-            const savedUser = localStorage.getItem("user");
-            if (savedUser) {
-              const parsed = JSON.parse(savedUser);
-              setUser(parsed);
-            } else {
-              setUser(null);
-              setAccessToken(null);
-            }
-          } catch {
-            setUser(null);
-            setAccessToken(null);
-          }
+          localStorage.removeItem("user");
+          setUser(null);
+          setAccessToken(null);
         }
       } finally {
         if (isMounted) {
@@ -100,26 +90,15 @@ export const AuthProvider = ({ children }) => {
 
   const login = useCallback(async (credentials) => {
     const res = await authService.login(credentials);
-    try {
-      const meRes = await authService.me();
-      const userData = {
-        id: meRes.user_id,
-        name: meRes.name,
-        email: meRes.email,
-        role: meRes.role,
-      };
-      localStorage.setItem("user", JSON.stringify(userData));
-      setUser(userData);
-      return userData;
-    } catch {
-      const userData = {
-        id: res.user_id,
-        role: res.role,
-      };
-      localStorage.setItem("user", JSON.stringify(userData));
-      setUser(userData);
-      return userData;
-    }
+    const userData = {
+      id: res.user_id,
+      name: res.name,
+      email: res.email,
+      role: res.role,
+    };
+    localStorage.setItem("user", JSON.stringify(userData));
+    setUser(userData);
+    return userData;
   }, []);
 
   const register = useCallback(async (data) => {

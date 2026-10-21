@@ -14,10 +14,10 @@ import { request } from "../lib/http/client";
  * @param {string} ticketCode 32-char hex ticket code
  * @returns {Promise<{ valid: boolean, message: string, detail?: any }>}
  */
-export async function scanTicket(ticketCode) {
+export async function scanTicket(ticketCode, options = {}) {
   return request("/admin/tickets/scan", {
     method: "POST",
-    body: { ticket_code: ticketCode },
+    body: { ticket_code: ticketCode, force: Boolean(options.force) },
   });
 }
 
@@ -39,7 +39,7 @@ export async function checkIntegrity() {
  */
 export async function getAuditLog() {
   const res = await request("/admin/audit");
-  return Array.isArray(res.logs) ? res.logs : [];
+  return Array.isArray(res.entries) ? res.entries : (Array.isArray(res.logs) ? res.logs : []);
 }
 
 /**
@@ -72,7 +72,12 @@ export async function getDailyRevenue(data = {}) {
  */
 export async function getTheatreRevenue() {
   const res = await request("/admin/revenue/theatres");
-  return Array.isArray(res.theatres) ? res.theatres : [];
+  const list = Array.isArray(res.theatres) ? res.theatres : (Array.isArray(res.rows) ? res.rows : []);
+  return list.map((item) => ({
+    ...item,
+    revenue: typeof item.revenue === "string" && item.revenue.endsWith("=") ? atob(item.revenue) : item.revenue,
+    revenue_month: typeof item.revenue_month === "string" && item.revenue_month.endsWith("=") ? atob(item.revenue_month) : item.revenue_month,
+  }));
 }
 
 /**
@@ -135,7 +140,7 @@ export async function getRefundAnalytics() {
  */
 export async function getActivityTimeline() {
   const res = await request("/admin/activity");
-  return Array.isArray(res.rows) ? res.rows : (Array.isArray(res) ? res : []);
+  return Array.isArray(res.entries) ? res.entries : (Array.isArray(res.rows) ? res.rows : []);
 }
 
 /**
@@ -144,7 +149,7 @@ export async function getActivityTimeline() {
  */
 export async function getMoviesWithoutShows() {
   const res = await request("/admin/alerts/no-shows");
-  return Array.isArray(res.movies) ? res.movies : (Array.isArray(res) ? res : []);
+  return Array.isArray(res.movies) ? res.movies : [];
 }
 
 /**
@@ -153,7 +158,7 @@ export async function getMoviesWithoutShows() {
  */
 export async function getInactiveCustomers() {
   const res = await request("/admin/customers/inactive");
-  return Array.isArray(res.customers) ? res.customers : (Array.isArray(res) ? res : []);
+  return Array.isArray(res.customers) ? res.customers : (Array.isArray(res.rows) ? res.rows : []);
 }
 
 // ==========================================

@@ -32,6 +32,8 @@ type tokenResponse struct {
 	ExpiresAt   time.Time `json:"expires_at"`
 	UserID      int64     `json:"user_id"`
 	Role        string    `json:"role"`
+	Name        string    `json:"name"`
+	Email       string    `json:"email"`
 }
 
 // Register creates a customer account.
@@ -74,6 +76,8 @@ func (h *Handler) Register(c *gin.Context) {
 		ExpiresAt:   expiresAt,
 		UserID:      userID,
 		Role:        string(models.RoleCustomer),
+		Name:        body.Name,
+		Email:       body.Email,
 	})
 }
 
@@ -139,6 +143,8 @@ func (h *Handler) Login(c *gin.Context) {
 		ExpiresAt:   expiresAt,
 		UserID:      user.UserID,
 		Role:        string(user.Role),
+		Name:        user.Name,
+		Email:       user.Email,
 	})
 }
 

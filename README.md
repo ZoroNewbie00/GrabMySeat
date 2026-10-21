@@ -34,13 +34,33 @@ A full-stack, concurrency-hardened cinema ticketing platform built to demonstrat
 
 ## 🌟 Overview
 
-**GrabMySeat** is engineered from first principles as an educational and production-grade demonstration of **Database Management Systems (DBMS)** concepts. Unlike typical web applications where the database is treated merely as a passive storage dump behind an ORM, GrabMySeat places **MySQL 8 at the authoritative core of all business invariants**:
+**GrabMySeat** is engineered from first principles as an educational and production-minded demonstration of **Database Management Systems (DBMS)** concepts. Unlike typical web applications where the database is treated merely as a passive storage dump behind an ORM, GrabMySeat places **MySQL 8 at the authoritative core of all business invariants**:
 
 - **Zero Client Trust**: Ticket prices, discount calculations, user roles, seat states, and booking totals are strictly computed within MySQL views, triggers, and stored procedures.
 - **Pessimistic Seat Holds**: A multi-user seat reservation flow powered by `SELECT ... FOR UPDATE` row locks, 10-minute lease holds, and an automated background event scheduler.
 - **DCL-Enforced Authorization**: Dual database connection pools (`gms_customer` and `gms_admin`) enforce permissions at the database driver level. Authorization violations trigger native MySQL error `1044`, preventing application privilege escalation.
 - **Real-Time Stream Sync**: Distributed Server-Sent Events (SSE) and Apache Kafka broadcast seat lock and release events instantly across concurrent browser sessions.
 - **In-Browser SQL Inspector**: A built-in developer console allowing students and viva evaluators to inspect real query statements, transaction boundaries, and `EXPLAIN` execution plans live during booking.
+
+### Authentication and persistent sessions
+
+The email/password sign-in flow uses short-lived RS256 access tokens and rotating
+refresh tokens:
+
+- The access token is kept in frontend memory only; it is never written to
+  `localStorage` or `sessionStorage`.
+- The refresh token is stored server-side as a hash and sent to the browser in a
+  persistent, `HttpOnly`, `SameSite=Lax` cookie.
+- On a page reload or a new visit, the frontend calls `POST /api/auth/refresh`.
+  The browser sends the cookie automatically, the backend rotates it, and a new
+  access token is issued.
+- Logging out revokes the refresh token and clears the cookie. The default refresh
+  lifetime is seven days (`JWT_REFRESH_TTL=168h`).
+
+This keeps the user signed in across browser restarts without exposing the long-
+lived credential to JavaScript. In local HTTP development, keep
+`JWT_COOKIE_SECURE=false`; production configuration requires
+`JWT_COOKIE_SECURE=true` and HTTPS.
 
 ---
 
@@ -50,7 +70,7 @@ The system runs as an isolated, high-performance monorepo coordinated via **Turb
 
 ```mermaid
 graph TD
-    User([Browser / Client]) -->|HTTP / JSON| Web[React 18 SPA<br/>Vite + Tailwind]
+    User([Browser / Client]) -->|HTTP / JSON| Web[React 18 SPA<br/>Create React App + Tailwind]
     Web -->|REST API / SSE| API[Go 1.26 + Gin HTTP Engine]
     
     subgraph "Backend Auth & Dispatch"
@@ -77,7 +97,7 @@ graph TD
 
 | Component | Responsibility | Enforcement Mechanism |
 | :--- | :--- | :--- |
-| **Frontend** (`apps/web`) | User experience, seat matrix rendering, countdown timers, SQL Inspector UI | React 18, Tailwind CSS, Lucide icons |
+| **Frontend** (`apps/web`) | User experience, seat matrix rendering, countdown timers, SQL Inspector UI | React 18, Create React App, Tailwind CSS |
 | **API Layer** (`apps/api`) | Transport validation, rate limiting, RS256 token verification, connection dispatch | Go + Gin, `sqlx`, raw prepared statements |
 | **Database** (`db/`) | Invariant checks, concurrency control, calculations, audit trails | MySQL 8, InnoDB, DCL grants, Triggers |
 | **Event Bus** | Asynchronous decoupling for waitlists, audit logging, and SSE stream sync | Apache Kafka (KRaft mode, no ZooKeeper) |
@@ -214,6 +234,24 @@ GrabMySeat/
 
 ## 🚀 Quickstart & Local Setup
 
+### Verification status
+
+The original schema was live-verified on MySQL 8.0.46. The newer follow-up
+migrations and advanced features in the current working tree require a fresh
+replay before they can be described as live-verified. Run the database
+integration workflow manually, or use WSL/Git Bash locally:
+
+```bash
+GMS_ROOT_PASSWORD=... GMS_MIGRATOR_PASSWORD=... \
+GMS_CUSTOMER_PASSWORD=... GMS_ADMIN_PASSWORD=... \
+MYSQL_CONN="-h127.0.0.1 -P3306" bash db/apply.sh --seed
+bash db/tests/verify.sh
+```
+
+The API contract is documented in [`docs/openapi.yaml`](docs/openapi.yaml).
+MySQL-driven expiry currently reaches browsers through refetch/countdown
+fallbacks; direct expiry-to-SSE propagation remains a deliberate follow-up.
+
 ### 1. Prerequisites
 - **Docker & Docker Compose** (v2.20+)
 - **Node.js** (v18.0+) & **npm** (v9.0+)
@@ -290,6 +328,27 @@ npm run dev
 Visit the application at:
 - **Frontend Web UI**: `http://localhost:5173`
 - **Go Backend API**: `http://localhost:8080` (Healthcheck: `http://localhost:8080/healthz`)
+
+### 7. Verify the workspace
+
+Run the checks that do not require a live MySQL or Kafka instance:
+
+```bash
+# Frontend
+cd apps/web
+npm test -- --runInBand
+npm run build
+
+# Backend
+cd ../api
+gofmt -l .
+go vet ./...
+go test ./...
+```
+
+The full frontend suite includes the login/session regressions. Database-backed
+integration checks require the Docker services and credentials configured in
+`apps/api/.env`.
 
 ---
 

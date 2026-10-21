@@ -1,0 +1,14 @@
+graph LR
+    Browser["Browser (React 18 SPA)"]
+    Vite["Vite / Web Server :5173"]
+    Gin["Go / Gin API :8080"]
+    MySQL["MySQL 8.0.40 :3306"]
+    Kafka["Kafka Broker :9092"]
+    SSE["In-Process SSE Hub"]
+
+    Browser -->|HTTP Requests| Gin
+    Browser -->|Static Assets| Vite
+    Browser <-->|Server-Sent Events| SSE
+    Gin -->|Customer Pool / Admin Pool| MySQL
+    Gin -->|Async Event Publishing| Kafka
+    Gin -->|Push Seat Updates| SSE

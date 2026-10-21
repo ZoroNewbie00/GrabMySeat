@@ -41,9 +41,10 @@ const PosterSlider = (props) => {
 
   return (
     <div className="my-6">
-      <div className="flex flex-col items-start sm:ml-3 mb-4">
+      <div className="flex flex-col items-start sm:ml-3 mb-5">
+        <div className="mb-2 h-1 w-10 rounded-full bg-red-500" aria-hidden="true" />
         <h3
-          className={`text-2xl font-bold tracking-tight ${
+          className={`text-2xl font-bold tracking-tight leading-tight ${
             isDark ? "text-white" : "text-neutral-900"
           }`}
         >

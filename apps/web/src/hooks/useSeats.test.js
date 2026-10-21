@@ -1,11 +1,11 @@
 import { seatReducer, normaliseSeatStatus, SeatStatus } from "./useSeats";
 
 describe("seatReducer", () => {
-  test("normaliseSeatStatus maps unknown or BLOCKED to UNKNOWN", () => {
+  test("normaliseSeatStatus maps statuses correctly and unknown to UNKNOWN", () => {
     expect(normaliseSeatStatus("AVAILABLE")).toBe(SeatStatus.AVAILABLE);
     expect(normaliseSeatStatus("LOCKED")).toBe(SeatStatus.LOCKED);
     expect(normaliseSeatStatus("BOOKED")).toBe(SeatStatus.BOOKED);
-    expect(normaliseSeatStatus("BLOCKED")).toBe(SeatStatus.UNKNOWN);
+    expect(normaliseSeatStatus("BLOCKED")).toBe(SeatStatus.BLOCKED);
     expect(normaliseSeatStatus("FOOBAR")).toBe(SeatStatus.UNKNOWN);
     expect(normaliseSeatStatus(null)).toBe(SeatStatus.UNKNOWN);
   });

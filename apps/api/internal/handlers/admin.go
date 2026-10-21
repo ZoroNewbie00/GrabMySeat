@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
@@ -73,13 +74,20 @@ func (h *Handler) DailyRevenue(c *gin.Context) {
 // sp_check_integrity returns the rows it can prove are wrong, and a healthy
 // database returns none.
 func (h *Handler) Integrity(c *gin.Context) {
-	repo, err := h.adminRepo(c.Request.Context())
+	timeout := h.cfg.QueryTimeout
+	if timeout < 15*time.Second {
+		timeout = 15 * time.Second
+	}
+	ctx, cancel := timeoutContext(c, timeout)
+	defer cancel()
+
+	repo, err := h.adminRepo(ctx)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
 
-	violations, err := repo.CheckIntegrity(c.Request.Context())
+	violations, err := repo.CheckIntegrity(ctx)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -142,20 +150,54 @@ func (h *Handler) ScanTicket(c *gin.Context) {
 
 	var body struct {
 		TicketCode string `json:"ticket_code" binding:"required,len=32,hexadecimal"`
+		Force      bool   `json:"force"`
 	}
 	if err := decode(c, &body); err != nil {
 		h.fail(c, err)
 		return
 	}
 
-	accepted, err := repo.ScanTicket(c.Request.Context(), body.TicketCode)
+	var accepted bool
+	if body.Force {
+		accepted, err = repo.ForceScanTicket(c.Request.Context(), body.TicketCode)
+	} else {
+		accepted, err = repo.ScanTicket(c.Request.Context(), body.TicketCode)
+	}
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
+
 	if !accepted {
+		diag, diagErr := repo.DiagnoseTicket(c.Request.Context(), body.TicketCode)
+		if diagErr != nil || diag == nil {
+			h.fail(c, dberr.Conflict(dberr.CodeInvalidValue, "This ticket code was not found."))
+			return
+		}
+		if diag.CheckedIn == 1 {
+			h.fail(c, dberr.Conflict(dberr.CodeDuplicate, "This ticket has already been used and checked in."))
+			return
+		}
+		if diag.Status != "CONFIRMED" {
+			h.fail(c, dberr.Conflict(dberr.CodeInvalidValue, fmt.Sprintf("Booking is %s (not confirmed).", diag.Status)))
+			return
+		}
+		if diag.TooEarly == 1 {
+			h.fail(c, dberr.Conflict(dberr.CodeInvalidValue, fmt.Sprintf("Gate check-in not open yet. Doors open 2 hours before showtime (at %s). Use Force Check-In for demo testing.", diag.ShowDateTime.Format("03:04 PM, 02 Jan"))))
+			return
+		}
+		if diag.TooLate == 1 {
+			h.fail(c, dberr.Conflict(dberr.CodeInvalidValue, "This screening has already ended."))
+			return
+		}
 		h.fail(c, dberr.Conflict(dberr.CodeInvalidValue, "This ticket cannot be checked in."))
 		return
 	}
-	ok(c, http.StatusOK, map[string]any{"ticket_code": body.TicketCode, "checked_in_at": time.Now().UTC()})
+
+	ok(c, http.StatusOK, map[string]any{
+		"ticket_code":   body.TicketCode,
+		"checked_in_at": time.Now().UTC(),
+		"forced":        body.Force,
+		"message":       "Ticket verified and admitted successfully.",
+	})
 }

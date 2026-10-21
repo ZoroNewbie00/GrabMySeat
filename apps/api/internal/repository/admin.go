@@ -206,6 +206,11 @@ func (r *AdminRepo) TheatreRevenue(ctx context.Context, limit int) ([]map[string
 		if err := rows.MapScan(record); err != nil {
 			return nil, err
 		}
+		for k, v := range record {
+			if b, ok := v.([]byte); ok {
+				record[k] = string(b)
+			}
+		}
 		out = append(out, record)
 	}
 	return out, rows.Err()
@@ -233,6 +238,53 @@ func (r *AdminRepo) ScanTicket(ctx context.Context, ticketCode string) (bool, er
 		return false, err
 	}
 	return affected == 1, nil
+}
+
+// ForceScanTicket forces check-in for a confirmed ticket (demo or manager override).
+func (r *AdminRepo) ForceScanTicket(ctx context.Context, ticketCode string) (bool, error) {
+	if err := r.requireAdmin(ctx); err != nil {
+		return false, err
+	}
+	if !isHex32(ticketCode) {
+		return false, errors.New("repository: ticket code must be 32 lowercase hex characters")
+	}
+
+	result, err := r.stmts.ExecContext(ctx, "ForceScanTicket", ticketCode)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected == 1, nil
+}
+
+// TicketDiagnostic describes why a ticket could not be admitted.
+type TicketDiagnostic struct {
+	Status       string    `db:"status"`
+	CheckedIn    int       `db:"checked_in"`
+	ShowDateTime time.Time `db:"show_datetime"`
+	EndDateTime  time.Time `db:"end_datetime"`
+	TooEarly     int       `db:"too_early"`
+	TooLate      int       `db:"too_late"`
+}
+
+// DiagnoseTicket retrieves the current status of a ticket for diagnostic error reporting.
+func (r *AdminRepo) DiagnoseTicket(ctx context.Context, ticketCode string) (*TicketDiagnostic, error) {
+	if err := r.requireAdmin(ctx); err != nil {
+		return nil, err
+	}
+	if !isHex32(ticketCode) {
+		return nil, errors.New("repository: ticket code must be 32 lowercase hex characters")
+	}
+
+	var diag TicketDiagnostic
+	row := r.stmts.QueryRowContext(ctx, "DiagnoseTicket", ticketCode)
+	if err := row.Scan(&diag.Status, &diag.CheckedIn, &diag.ShowDateTime, &diag.EndDateTime, &diag.TooEarly, &diag.TooLate); err != nil {
+		return nil, err
+	}
+	return &diag, nil
 }
 
 // isHex32 reports whether value is exactly 32 lowercase hex characters, which is

@@ -19,17 +19,29 @@ const Poster = ({
   const displayRating = getFallbackRating(movieTitle, rating);
 
   return (
-    <Link to={`/movie/${movieId}`} className="block group">
+    <Link to={`/movie/${movieId}`} className="poster-card block group">
       <div className="flex flex-col items-start gap-2 px-1 md:px-2">
         <div className="relative w-full aspect-[2/3] overflow-hidden rounded-lg bg-neutral-800 shadow-md group-hover:shadow-xl transition-all duration-300">
           <img
             src={posterUrl}
             alt={movieTitle}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className="w-full h-full object-cover transition-[filter] duration-300 group-hover:brightness-110"
             loading="lazy"
+            onError={(e) => {
+              if (movieTitle && movieTitle.toLowerCase().includes("dangal")) {
+                if (e.target.src !== "https://upload.wikimedia.org/wikipedia/en/9/99/Dangal_Poster.jpg") {
+                  e.target.src = "https://upload.wikimedia.org/wikipedia/en/9/99/Dangal_Poster.jpg";
+                  return;
+                }
+              }
+              const fallback = getPosterUrl(movieTitle, "");
+              if (e.target.src !== fallback) {
+                e.target.src = fallback;
+              }
+            }}
           />
           {displayRating && (
-            <div className="absolute bottom-2 left-2 bg-neutral-900/90 backdrop-blur-sm border border-neutral-700 text-white text-xs px-2 py-0.5 rounded font-bold">
+            <div className="absolute bottom-2 left-2 bg-neutral-950/95 border border-neutral-700 text-white text-xs px-2 py-0.5 rounded font-bold tabular-nums">
               ★ {Number(displayRating).toFixed(1)}
             </div>
           )}

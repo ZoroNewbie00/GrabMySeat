@@ -4,7 +4,7 @@ import Navbar from "../components/Navbar/Navbar.Component";
 import HeroCarousel from "../components/HeroCarousel/HeroCarousel.Component";
 import PosterSlider from "../components/PosterSlider/PosterSlider.Component";
 import Footer from "../components/Footer/Footer.Component";
-import Loader from "../components/Loader/Loader";
+import { PageSkeleton } from "../components/Loader/Skeleton";
 import * as catalogService from "../services/catalogService";
 import { fuzzySearchMovies } from "../lib/fuzzySearch";
 
@@ -96,8 +96,8 @@ const HomePage = () => {
 
       <main className="flex-1">
         {isLoading ? (
-          <div className="py-24 flex justify-center">
-            <Loader />
+          <div className="container mx-auto px-4 md:px-8 py-10">
+            <PageSkeleton />
           </div>
         ) : error ? (
           <div className="container mx-auto px-4 py-16 text-center">
@@ -159,7 +159,7 @@ const HomePage = () => {
               <>
                 {/* Hero Carousel (shown when not actively searching) */}
                 {!searchQuery.trim() && movies.length > 0 && (
-                  <HeroCarousel movies={movies.slice(0, 5)} />
+                  <HeroCarousel movies={movies.slice(0, 8)} />
                 )}
 
                 <div className="container mx-auto px-4 md:px-8 my-10 space-y-12">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { devService } from '../../services/devService';
 
 export const SQLInspector = () => {
@@ -10,33 +10,50 @@ export const SQLInspector = () => {
   const [grantsResult, setGrantsResult] = useState(null);
   const [auditResult, setAuditResult] = useState(null);
   const [loadingAction, setLoadingAction] = useState(false);
+  const [inspectorError, setInspectorError] = useState(null);
+  const inFlightFetchRef = useRef(null);
 
-  const fetchLogs = async () => {
-    try {
-      const data = await devService.getSQLLogs(40);
-      if (data && data.queries) {
-        setLogs(data.queries);
-      }
-    } catch {
-      // Ignore if dev endpoint temporarily unavailable
+  const fetchLogs = useCallback(async () => {
+    if (inFlightFetchRef.current) {
+      return inFlightFetchRef.current;
     }
-  };
+
+    inFlightFetchRef.current = (async () => {
+      try {
+        const data = await devService.getSQLLogs(40);
+        if (data && data.queries) {
+          setLogs(data.queries);
+        }
+      } catch {
+        // Ignore if dev endpoint temporarily unavailable
+      }
+    })();
+
+    try {
+      await inFlightFetchRef.current;
+    } finally {
+      inFlightFetchRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     fetchLogs();
     if (!autoRefresh) return;
-    const interval = setInterval(fetchLogs, 3000);
+    const interval = setInterval(() => {
+      fetchLogs();
+    }, 3000);
     return () => clearInterval(interval);
-  }, [autoRefresh]);
+  }, [autoRefresh, fetchLogs]);
 
   const handleRunConcurrency = async () => {
     setLoadingAction(true);
+    setInspectorError(null);
     try {
       const res = await devService.runConcurrencyTest(20);
       setConcurrencyResult(res);
       setActiveTab('concurrency');
     } catch (err) {
-      alert('Concurrency test error: ' + (err?.response?.data?.error || err.message));
+      setInspectorError('Concurrency test error: ' + (err?.response?.data?.error || err.message));
     } finally {
       setLoadingAction(false);
       fetchLogs();
@@ -45,12 +62,13 @@ export const SQLInspector = () => {
 
   const handleInspectGrants = async () => {
     setLoadingAction(true);
+    setInspectorError(null);
     try {
       const res = await devService.getGrants();
       setGrantsResult(res);
       setActiveTab('grants');
     } catch (err) {
-      alert('Grants fetch error: ' + (err?.response?.data?.error || err.message));
+      setInspectorError('Grants fetch error: ' + (err?.response?.data?.error || err.message));
     } finally {
       setLoadingAction(false);
     }
@@ -58,12 +76,13 @@ export const SQLInspector = () => {
 
   const handleVerifyAudit = async () => {
     setLoadingAction(true);
+    setInspectorError(null);
     try {
       const res = await devService.verifyAuditChain();
       setAuditResult(res);
       setActiveTab('audit');
     } catch (err) {
-      alert('Audit verify error: ' + (err?.response?.data?.error || err.message));
+      setInspectorError('Audit verify error: ' + (err?.response?.data?.error || err.message));
     } finally {
       setLoadingAction(false);
     }
@@ -75,12 +94,12 @@ export const SQLInspector = () => {
       <div className="fixed bottom-4 right-4 z-50">
         <button
           onClick={() => setIsOpen(!isOpen)}
-          className="flex items-center gap-2 px-3 py-2 bg-slate-900 text-white rounded-full shadow-2xl border border-slate-700 hover:border-pink-500 hover:bg-slate-800 transition-all font-mono text-xs font-semibold"
+          className="flex items-center gap-2 px-3 py-2 bg-neutral-900 text-white rounded-full shadow-2xl border border-neutral-700 hover:border-red-600 hover:bg-neutral-800 transition-all font-mono text-xs font-semibold"
           title="Open DBMS SQL Inspector"
         >
-          <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>⚡ SQL Inspector</span>
-          <span className="bg-slate-800 text-pink-400 px-1.5 py-0.5 rounded-full text-[10px]">
+          <span className="flex h-2 w-2 rounded-full bg-red-500 animate-pulse" />
+          <span>SQL Inspector</span>
+          <span className="bg-neutral-800 text-red-400 px-1.5 py-0.5 rounded-full text-[10px]">
             {logs.length}
           </span>
         </button>
@@ -88,29 +107,26 @@ export const SQLInspector = () => {
 
       {/* Slide-over Drawer */}
       {isOpen && (
-        <div className="fixed inset-y-0 right-0 z-50 w-full max-w-2xl bg-slate-950 text-slate-100 shadow-2xl border-l border-slate-800 flex flex-col font-mono">
+        <div className="fixed inset-y-0 right-0 z-50 w-full max-w-2xl bg-neutral-950 text-neutral-100 shadow-2xl border-l border-neutral-800 flex flex-col font-mono">
           {/* Header */}
-          <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">⚡</span>
-              <div>
-                <h3 className="font-bold text-sm text-pink-400">DBMS SQL Inspector</h3>
-                <p className="text-[11px] text-slate-400">Live MySQL 8 Query Ring Buffer & Concurrency Lab</p>
-              </div>
+          <div className="p-4 border-b border-neutral-800 flex items-center justify-between bg-neutral-900/80">
+            <div>
+              <h3 className="font-bold text-sm text-red-500">DBMS SQL Inspector</h3>
+              <p className="text-[11px] text-neutral-400">Live MySQL 8 Query Ring Buffer & Concurrency Lab</p>
             </div>
             <div className="flex items-center gap-3">
-              <label className="flex items-center gap-1 text-xs text-slate-400 cursor-pointer">
+              <label className="flex items-center gap-1 text-xs text-neutral-400 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={autoRefresh}
                   onChange={(e) => setAutoRefresh(e.target.checked)}
-                  className="rounded bg-slate-800 border-slate-700 text-pink-500 focus:ring-0"
+                  className="rounded bg-neutral-800 border-neutral-700 text-red-600 focus:ring-0"
                 />
                 Auto-Refresh
               </label>
               <button
                 onClick={() => setIsOpen(false)}
-                className="text-slate-400 hover:text-white text-lg font-bold px-2 py-1"
+                className="text-neutral-400 hover:text-white text-lg font-bold px-2 py-1"
               >
                 ✕
               </button>
@@ -118,11 +134,11 @@ export const SQLInspector = () => {
           </div>
 
           {/* Action Tabs & Viva Tools Bar */}
-          <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/50 flex flex-wrap gap-2 text-xs">
+          <div className="px-4 py-2 border-b border-neutral-800 bg-neutral-900/50 flex flex-wrap gap-2 text-xs">
             <button
-              onClick={() => setActiveTab('queries')}
+              onClick={() => { setActiveTab('queries'); setInspectorError(null); }}
               className={`px-2.5 py-1 rounded transition-colors ${
-                activeTab === 'queries' ? 'bg-pink-600 text-white font-bold' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                activeTab === 'queries' ? 'bg-red-600 text-white font-bold' : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
               }`}
             >
               Queries ({logs.length})
@@ -131,37 +147,46 @@ export const SQLInspector = () => {
               onClick={handleRunConcurrency}
               disabled={loadingAction}
               className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1 ${
-                activeTab === 'concurrency' ? 'bg-amber-600 text-white font-bold' : 'bg-slate-800 text-amber-300 hover:bg-slate-700'
+                activeTab === 'concurrency' ? 'bg-red-600 text-white font-bold' : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
               }`}
             >
-              🏎️ 20-Goroutine Race
+              20-Goroutine Race
             </button>
             <button
               onClick={handleInspectGrants}
               disabled={loadingAction}
               className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1 ${
-                activeTab === 'grants' ? 'bg-blue-600 text-white font-bold' : 'bg-slate-800 text-blue-300 hover:bg-slate-700'
+                activeTab === 'grants' ? 'bg-red-600 text-white font-bold' : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
               }`}
             >
-              📜 DCL Grants
+              DCL Grants
             </button>
             <button
               onClick={handleVerifyAudit}
               disabled={loadingAction}
               className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1 ${
-                activeTab === 'audit' ? 'bg-emerald-600 text-white font-bold' : 'bg-slate-800 text-emerald-300 hover:bg-slate-700'
+                activeTab === 'audit' ? 'bg-red-600 text-white font-bold' : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
               }`}
             >
-              🛡️ SHA-256 Chain
+              SHA-256 Chain
             </button>
             <button
               onClick={fetchLogs}
-              className="ml-auto px-2 py-1 text-slate-400 hover:text-white"
+              className="ml-auto px-2 py-1 text-neutral-400 hover:text-white"
               title="Refresh"
             >
-              🔄
+              Refresh
             </button>
           </div>
+
+          {inspectorError && (
+            <div className="mx-4 mt-3 p-2.5 bg-red-950/80 border border-red-800 text-red-300 rounded text-xs flex justify-between items-center">
+              <span>{inspectorError}</span>
+              <button onClick={() => setInspectorError(null)} className="text-red-400 hover:text-white font-bold ml-2">
+                ✕
+              </button>
+            </div>
+          )}
 
           {/* Body Content */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
@@ -219,32 +244,32 @@ export const SQLInspector = () => {
 
             {activeTab === 'concurrency' && concurrencyResult && (
               <div className="space-y-3 text-xs">
-                <div className="p-3 bg-amber-950/40 border border-amber-800/80 rounded">
-                  <h4 className="font-bold text-amber-300 mb-1">🏁 20-Worker Pessimistic Lock Race Proof</h4>
-                  <p className="text-slate-300 text-[11px]">
-                    20 concurrent goroutines competed for the same row using <code className="text-emerald-400">SELECT ... FOR UPDATE</code>.
+                <div className="p-3 bg-neutral-900 border border-neutral-800 rounded">
+                  <h4 className="font-bold text-neutral-200 mb-1">20-Worker Pessimistic Lock Race Proof</h4>
+                  <p className="text-neutral-400 text-[11px]">
+                    20 concurrent goroutines competed for the same row using <code className="text-red-400">SELECT ... FOR UPDATE</code>.
                   </p>
                   <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
-                    <div>Winner Worker: <span className="text-emerald-400 font-bold">Worker #{concurrencyResult.winner_worker}</span></div>
-                    <div>Deadlocks Occurred: <span className="text-emerald-400 font-bold">{concurrencyResult.deadlocks}</span></div>
-                    <div>Integrity Violations: <span className="text-emerald-400 font-bold">{concurrencyResult.integrity_rows}</span></div>
-                    <div>Total Execution Time: <span className="text-slate-300 font-bold">{concurrencyResult.total_duration}</span></div>
+                    <div>Winner Worker: <span className="text-red-400 font-bold">Worker #{concurrencyResult.winner_worker}</span></div>
+                    <div>Deadlocks Occurred: <span className="text-red-400 font-bold">{concurrencyResult.deadlocks}</span></div>
+                    <div>Integrity Violations: <span className="text-red-400 font-bold">{concurrencyResult.integrity_rows}</span></div>
+                    <div>Total Execution Time: <span className="text-neutral-300 font-bold">{concurrencyResult.total_duration}</span></div>
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <h5 className="text-[11px] font-bold text-slate-400 uppercase">Per-Worker Outcome</h5>
+                  <h5 className="text-[11px] font-bold text-neutral-400 uppercase">Per-Worker Outcome</h5>
                   {concurrencyResult.results?.map((r, i) => (
                     <div
                       key={i}
                       className={`p-1.5 rounded flex items-center justify-between text-[11px] ${
                         r.status === 'LOCKED_SUCCESS'
-                          ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800'
-                          : 'bg-slate-900 text-slate-400'
+                          ? 'bg-neutral-800 text-neutral-200 border border-neutral-700'
+                          : 'bg-neutral-900 text-neutral-400'
                       }`}
                     >
                       <span>Worker #{r.worker_id}</span>
                       <span className="font-bold">{r.status}</span>
-                      <span className="text-slate-500">{r.duration}</span>
+                      <span className="text-neutral-500">{r.duration}</span>
                     </div>
                   ))}
                 </div>
@@ -253,45 +278,45 @@ export const SQLInspector = () => {
 
             {activeTab === 'grants' && grantsResult && (
               <div className="space-y-3 text-xs">
-                <div className="p-3 bg-blue-950/40 border border-blue-800/80 rounded">
-                  <h4 className="font-bold text-blue-300 mb-1">🛡️ Customer Role (Least Privilege)</h4>
-                  <p className="text-slate-300 text-[11px] mb-2">{grantsResult.customer_role?.base_tables}</p>
-                  <div className="text-[11px] font-bold text-slate-400">Whitelisted Definitive Views:</div>
+                <div className="p-3 bg-neutral-900 border border-neutral-800 rounded">
+                  <h4 className="font-bold text-neutral-200 mb-1">Customer Role (Least Privilege)</h4>
+                  <p className="text-neutral-400 text-[11px] mb-2">{grantsResult.customer_role?.base_tables}</p>
+                  <div className="text-[11px] font-bold text-neutral-400">Whitelisted Definitive Views:</div>
                   <div className="flex flex-wrap gap-1 mt-1">
                     {grantsResult.customer_role?.views?.map((v, i) => (
-                      <span key={i} className="bg-slate-900 border border-slate-800 px-1.5 py-0.5 rounded text-blue-300 text-[10px]">
+                      <span key={i} className="bg-neutral-800 border border-neutral-700 px-1.5 py-0.5 rounded text-neutral-300 text-[10px]">
                         {v}
                       </span>
                     ))}
                   </div>
-                  <div className="text-[11px] font-bold text-slate-400 mt-2">Whitelisted Executable Procedures:</div>
+                  <div className="text-[11px] font-bold text-neutral-400 mt-2">Whitelisted Executable Procedures:</div>
                   <div className="flex flex-wrap gap-1 mt-1">
                     {grantsResult.customer_role?.procedures?.map((p, i) => (
-                      <span key={i} className="bg-slate-900 border border-slate-800 px-1.5 py-0.5 rounded text-emerald-300 text-[10px]">
+                      <span key={i} className="bg-neutral-800 border border-neutral-700 px-1.5 py-0.5 rounded text-neutral-300 text-[10px]">
                         {p}()
                       </span>
                     ))}
                   </div>
                 </div>
 
-                <div className="p-3 bg-slate-900 border border-slate-800 rounded">
-                  <h4 className="font-bold text-slate-200 mb-1">👔 Admin Role Privileges</h4>
-                  <p className="text-[11px] text-slate-400 mb-1">{grantsResult.admin_role?.catalogue_dml}</p>
-                  <p className="text-[11px] text-slate-400 mb-1"><span className="text-amber-400">Gate Scanner:</span> {grantsResult.admin_role?.scanner_column}</p>
-                  <p className="text-[11px] text-slate-400"><span className="text-blue-400">Cursors & Reports:</span> {grantsResult.admin_role?.reports_cursors}</p>
+                <div className="p-3 bg-neutral-900 border border-neutral-800 rounded">
+                  <h4 className="font-bold text-neutral-200 mb-1">Admin Role Privileges</h4>
+                  <p className="text-[11px] text-neutral-400 mb-1">{grantsResult.admin_role?.catalogue_dml}</p>
+                  <p className="text-[11px] text-neutral-400 mb-1"><span className="text-neutral-300">Gate Scanner:</span> {grantsResult.admin_role?.scanner_column}</p>
+                  <p className="text-[11px] text-neutral-400"><span className="text-neutral-300">Cursors & Reports:</span> {grantsResult.admin_role?.reports_cursors}</p>
                 </div>
               </div>
             )}
 
             {activeTab === 'audit' && auditResult && (
               <div className="space-y-3 text-xs">
-                <div className="p-3 bg-emerald-950/40 border border-emerald-800/80 rounded">
-                  <h4 className="font-bold text-emerald-300 mb-1">🛡️ Cryptographic SHA-256 Audit Chain Verification</h4>
-                  <p className="text-slate-300 text-[11px] mb-2">{auditResult.tamper_proof_seal}</p>
+                <div className="p-3 bg-neutral-900 border border-neutral-800 rounded">
+                  <h4 className="font-bold text-neutral-200 mb-1">Cryptographic SHA-256 Audit Chain Verification</h4>
+                  <p className="text-neutral-400 text-[11px] mb-2">{auditResult.tamper_proof_seal}</p>
                   <div className="space-y-1 text-[11px]">
-                    <div>Chain Intact: <span className="text-emerald-400 font-bold">{auditResult.chain_valid ? 'YES (0 Broken Links)' : 'NO'}</span></div>
-                    <div>Verified Records: <span className="text-slate-200 font-bold">{auditResult.verified_records} entries</span></div>
-                    <div>Algorithm: <span className="text-cyan-300 font-mono">{auditResult.algorithm}</span></div>
+                    <div>Chain Intact: <span className="text-green-400 font-bold">{auditResult.chain_valid ? 'YES (0 Broken Links)' : 'NO'}</span></div>
+                    <div>Verified Records: <span className="text-neutral-200 font-bold">{auditResult.verified_records} entries</span></div>
+                    <div>Algorithm: <span className="text-neutral-300 font-mono">{auditResult.algorithm}</span></div>
                   </div>
                 </div>
               </div>

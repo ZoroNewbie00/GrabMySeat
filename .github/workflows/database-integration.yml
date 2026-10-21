@@ -1,0 +1,35 @@
+name: Database integration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0.40
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      GMS_ROOT_PASSWORD: root
+      GMS_MIGRATOR_PASSWORD: migrator
+      GMS_CUSTOMER_PASSWORD: customer
+      GMS_ADMIN_PASSWORD: admin
+      MYSQL_CONN: -h127.0.0.1 -P3306
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply schema and seed data
+        run: bash db/apply.sh --seed
+      - name: Run database verification
+        run: bash db/tests/verify.sh

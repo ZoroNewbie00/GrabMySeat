@@ -16,3 +16,34 @@ test("maps an unavailable seat to a recoverable inline outcome", () => {
     action: "refresh-seats",
   });
 });
+
+test("shows credential guidance for a failed login", () => {
+  expect(
+    describeApiError(
+      toApiError(401, {
+        code: "UNAUTHORIZED",
+        error: "Email or password is incorrect.",
+      }),
+      "login"
+    )
+  ).toMatchObject({
+    title: "Sign-in failed",
+    message: "Email or password is incorrect.",
+    action: "inline",
+  });
+});
+
+test("shows session guidance for an expired session", () => {
+  expect(
+    describeApiError(
+      toApiError(401, {
+        code: "UNAUTHORIZED",
+        error: "Your session is invalid or has expired.",
+      })
+    )
+  ).toMatchObject({
+    title: "Session expired",
+    message: "Please sign in again.",
+    action: "login",
+  });
+});

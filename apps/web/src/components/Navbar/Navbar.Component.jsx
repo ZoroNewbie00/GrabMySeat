@@ -1,10 +1,11 @@
-import { BiSearch } from "react-icons/bi";
+import { BiSearch, BiBell } from "react-icons/bi";
 import CustomModal from "../Modal/Modal.Component";
 import { useEffect, useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/Auth.context";
 import { listCities, listMovies } from "../../services/catalogService";
 import { loyaltyService } from "../../services/loyaltyService";
+import { listNotifications, markNotificationRead } from "../../services/waitlistService";
 import { fuzzySearchMovies } from "../../lib/fuzzySearch";
 import { getPosterUrl } from "../../lib/movieImages";
 
@@ -15,23 +16,58 @@ function Navbar({ selectedCity, onSelectCity, onSearch }) {
   const [searchResults, setSearchResults] = useState([]);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [loyaltyPoints, setLoyaltyPoints] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
 
   const searchContainerRef = useRef(null);
+  const notifContainerRef = useRef(null);
   const navigate = useNavigate();
   const { isAuthenticated, isAdmin } = useAuth();
 
+  const loadNotifications = () => {
+    if (!isAuthenticated) return;
+    listNotifications()
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setNotifications(data);
+        }
+      })
+      .catch(() => {});
+  };
+
+  const loadLoyalty = () => {
+    if (!isAuthenticated) return;
+    loyaltyService.getLoyalty()
+      .then((data) => {
+        if (data && typeof data.balance === 'number') {
+          setLoyaltyPoints(data.balance);
+        }
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     if (isAuthenticated) {
-      loyaltyService.getLoyalty()
-        .then((data) => {
-          if (data && typeof data.balance === 'number') {
-            setLoyaltyPoints(data.balance);
-          }
-        })
-        .catch(() => {});
+      loadLoyalty();
+      loadNotifications();
+
+      const handleLoyaltyUpdate = (e) => {
+        if (e?.detail?.earned && typeof e.detail.earned === "number") {
+          setLoyaltyPoints((prev) => (prev ?? 0) + e.detail.earned);
+        }
+        loadLoyalty();
+      };
+      window.addEventListener("loyalty-updated", handleLoyaltyUpdate);
+      window.addEventListener("booking-confirmed", handleLoyaltyUpdate);
+      return () => {
+        window.removeEventListener("loyalty-updated", handleLoyaltyUpdate);
+        window.removeEventListener("booking-confirmed", handleLoyaltyUpdate);
+      };
     } else {
       setLoyaltyPoints(null);
+      setNotifications([]);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated]);
 
   // Load cities once on mount — never override user's 'All Cities' choice
@@ -57,16 +93,28 @@ function Navbar({ selectedCity, onSelectCity, onSearch }) {
       .catch(() => {});
   }, []);
 
-  // Handle outside clicks to close search suggestions dropdown
+  // Handle outside clicks to close search suggestions dropdown and notifications dropdown
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
         setIsSearchOpen(false);
       }
+      if (notifContainerRef.current && !notifContainerRef.current.contains(e.target)) {
+        setIsNotifOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  const handleMarkRead = async (notificationId) => {
+    try {
+      await markNotificationRead(notificationId);
+      setNotifications((prev) =>
+        prev.map((n) => (n.notification_id === notificationId ? { ...n, is_read: true } : n))
+      );
+    } catch {}
+  };
 
   const handleSearchChange = (e) => {
     const val = e.target.value.slice(0, 50);
@@ -98,35 +146,23 @@ function Navbar({ selectedCity, onSelectCity, onSearch }) {
     navigate(`/movie/${movie.movie_id || movie.id}`);
   };
 
-  const handleDetectLocation = () => {
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          try {
-            const res = await fetch(`/api/location/geocode?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}`);
-            if (res.ok) {
-              const data = await res.json();
-              if (data.city && onSelectCity) {
-                onSelectCity(data.city);
-              }
-            }
-          } catch {
-            if (cities.length > 0 && onSelectCity) onSelectCity(cities[0]);
-          }
-        },
-        () => {
-          if (cities.length > 0 && onSelectCity) onSelectCity(cities[0]);
-        }
-      );
-    }
-  };
 
   return (
-    <nav className="bg-neutral-900 border-b border-neutral-800 px-4 py-3 sticky top-0 z-40">
+    <nav className="bg-neutral-950/95 border-b border-neutral-800/80 px-4 py-3 sticky top-0 z-40 shadow-[0_1px_0_rgba(255,255,255,0.03)]">
       <div className="container mx-auto flex items-center justify-between gap-4">
         {/* Left: Brand + Fuzzy Search */}
         <div className="flex items-center gap-6 flex-1 max-w-2xl">
-          <Link to="/" className="flex items-center gap-2">
+          <Link to="/" className="flex items-center gap-2.5 flex-shrink-0 group">
+            <div className="w-8 h-8 rounded-lg bg-red-600 flex items-center justify-center flex-shrink-0 shadow-md group-hover:scale-105 transition-transform">
+              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" aria-hidden="true">
+                <path
+                  d="M3.5 7.5C3.5 6.67 4.17 6 5 6H19C19.83 6 20.5 6.67 20.5 7.5V9.6C19.4 9.6 18.5 10.5 18.5 12C18.5 13.5 19.4 14.4 20.5 14.4V16.5C20.5 17.33 19.83 18 19 18H5C4.17 18 3.5 17.33 3.5 16.5V14.4C4.6 14.4 5.5 13.5 5.5 12C5.5 10.5 4.6 9.6 3.5 9.6V7.5Z"
+                  fill="white"
+                />
+                <circle cx="12" cy="10" r="0.9" fill="#dc2626" />
+                <circle cx="12" cy="14" r="0.9" fill="#dc2626" />
+              </svg>
+            </div>
             <span className="text-xl font-black tracking-tight text-white">
               Grab<span className="text-red-500">My</span>Seat
             </span>
@@ -134,7 +170,7 @@ function Navbar({ selectedCity, onSelectCity, onSearch }) {
 
           {/* Fuzzy Search Box with Autocomplete Dropdown */}
           <div ref={searchContainerRef} className="relative flex-1">
-            <div className="flex items-center gap-2 bg-neutral-800 border border-neutral-700 px-3 py-1.5 rounded-lg text-neutral-300 focus-within:border-red-500 focus-within:ring-1 focus-within:ring-red-500/50 transition">
+            <div className="flex items-center gap-2 bg-neutral-900 border border-neutral-700/80 px-3 py-2 rounded-lg text-neutral-300 focus-within:border-red-500 focus-within:ring-1 focus-within:ring-red-500/50 transition">
               <BiSearch className="text-neutral-400 text-lg flex-shrink-0" />
               <input
                 type="search"
@@ -234,23 +270,16 @@ function Navbar({ selectedCity, onSelectCity, onSearch }) {
           </div>
         </div>
 
-        {/* Right: Navigation + City + Auth */}
-        <div className="flex items-center gap-5">
+        {/* Right: Navigation + City + Notifications + Auth */}
+        <div className="flex items-center gap-4">
           <div className="hidden md:flex items-center gap-4 text-sm font-medium text-neutral-300">
             <Link to="/" className="hover:text-white transition">
               Movies
             </Link>
             {isAuthenticated && (
-              <>
-                <Link to="/bookings" className="hover:text-white transition">
-                  My Bookings
-                </Link>
-                {loyaltyPoints !== null && (
-                  <span className="bg-amber-500/10 border border-amber-500/30 text-amber-300 px-2 py-0.5 rounded-full text-xs font-semibold" title="GrabMySeat Rewards Points">
-                    ⭐ {loyaltyPoints} pts
-                  </span>
-                )}
-              </>
+              <Link to="/bookings" className="hover:text-white transition">
+                My Bookings
+              </Link>
             )}
             {isAdmin && (
               <Link
@@ -262,16 +291,8 @@ function Navbar({ selectedCity, onSelectCity, onSearch }) {
             )}
           </div>
 
-          {/* City Selector + Auto Geocode */}
-          <div className="relative flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleDetectLocation}
-              title="Auto-detect location"
-              className="p-1.5 bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 rounded-lg text-xs text-neutral-300 hover:text-white transition"
-            >
-              📍
-            </button>
+          {/* City Selector */}
+          <div className="relative flex items-center">
             <select
               value={selectedCity || ""}
               onChange={(e) => onSelectCity?.(e.target.value)}
@@ -286,8 +307,89 @@ function Navbar({ selectedCity, onSelectCity, onSearch }) {
             </select>
           </div>
 
-          {/* Auth Modal Trigger */}
-          <CustomModal />
+          {/* Notification Bell (placed on the left of Hi, User) */}
+          {isAuthenticated && (
+            <div ref={notifContainerRef} className="relative flex items-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsNotifOpen(!isNotifOpen);
+                  if (!isNotifOpen) loadNotifications();
+                }}
+                title="Notifications"
+                className="relative p-1.5 bg-neutral-800/80 hover:bg-neutral-700/80 border border-neutral-700/70 rounded-lg text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer"
+              >
+                <BiBell className="text-base" />
+                {notifications.filter((n) => !n.is_read).length > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center animate-pulse">
+                    {notifications.filter((n) => !n.is_read).length}
+                  </span>
+                )}
+              </button>
+
+              {isNotifOpen && (
+                <div className="absolute right-0 top-full mt-2 w-80 bg-neutral-900 border border-neutral-800 rounded-xl shadow-2xl overflow-hidden z-50">
+                  <div className="p-3 bg-neutral-950/80 border-b border-neutral-800 flex items-center justify-between">
+                    <span className="text-xs font-bold text-white uppercase tracking-wider">
+                      Notifications ({notifications.filter((n) => !n.is_read).length} unread)
+                    </span>
+                    <button
+                      onClick={loadNotifications}
+                      className="text-[10px] text-neutral-400 hover:text-white"
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-neutral-800/60">
+                    {notifications.length === 0 ? (
+                      <div className="p-4 text-center text-xs text-neutral-500">
+                        No notifications yet
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <div
+                          key={n.notification_id}
+                          className={`p-3 text-xs transition ${
+                            !n.is_read ? "bg-red-950/20" : "bg-neutral-900/60"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="text-[10px] font-bold text-red-400 uppercase">
+                              {n.type || "ALERT"}
+                            </span>
+                            <span className="text-[10px] text-neutral-500">
+                              {new Date(n.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            </span>
+                          </div>
+                          <p className="text-neutral-300 leading-snug">{n.message}</p>
+                          {!n.is_read && (
+                            <button
+                              onClick={() => handleMarkRead(n.notification_id)}
+                              className="mt-1.5 text-[10px] text-red-400 hover:text-red-300 font-semibold"
+                            >
+                              Mark as read
+                            </button>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div className="p-2 text-center bg-neutral-950/60 border-t border-neutral-800">
+                    <Link
+                      to="/bookings?tab=notifications"
+                      onClick={() => setIsNotifOpen(false)}
+                      className="text-[11px] text-red-400 hover:text-red-300 font-medium"
+                    >
+                      View all in My Bookings →
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Auth Modal Trigger / User Profile */}
+          <CustomModal loyaltyPoints={loyaltyPoints} />
         </div>
       </div>
     </nav>

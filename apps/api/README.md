@@ -94,6 +94,10 @@ misconfiguration.
 
 ## 4. API surface
 
+The hand-maintained OpenAPI contract is [`../../docs/openapi.yaml`](../../docs/openapi.yaml).
+It covers the public booking surface and the shared error envelope; route
+implementation remains authoritative when a new endpoint is introduced.
+
 Public: `GET /healthz`, `GET /readyz`,
 `POST /api/auth/{login,register,refresh,logout}`, `GET /api/auth/me`,
 `GET /api/cities`, `GET /api/movies`, `GET /api/shows`, `GET /api/shows/:id`,
@@ -149,6 +153,10 @@ holds is a different failure and is `409 SEAT_UNAVAILABLE` with the ids attached
 `SIGNAL SQLSTATE '45000'` text is matched against a whitelist. A known message
 maps to its code; an unknown one degrades to a generic 409 rather than leaking
 procedure internals.
+
+Development diagnostics (`/api/dev/*`) are registered only when
+`APP_ENV=dev` and `DEV_SQL_INSPECTOR=true`. They are never present in production,
+even if a production environment is misconfigured with the development switch.
 
 ---
 

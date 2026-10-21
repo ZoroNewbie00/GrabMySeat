@@ -134,11 +134,31 @@ func (h *Handler) ConfirmBooking(c *gin.Context) {
 	}
 
 	if confirmed.Status == "CONFIRMED" {
-		h.hub.Publish(bookingShowID(ctx, repo, userID, bookingID), sse.EventSeatUpdate, models.SeatUpdateEvent{
-			ShowID:     bookingShowID(ctx, repo, userID, bookingID),
-			Reason:     "booked",
-			ServerTime: time.Now().UTC(),
-		})
+		// Credit loyalty points: 1 pt per ₹10 spent
+		paidFloat := float64(confirmed.TotalPaid.Paise()) / 100.0
+		if paidFloat > 0 {
+			_, err := h.pools.CustomerPool().ExecContext(ctx,
+				"CALL sp_earn_loyalty_points(?, ?, ?)",
+				userID, bookingID, paidFloat,
+			)
+			if err != nil {
+				h.log.Error("failed to credit loyalty points with customer pool, trying admin pool", "error", err, "user_id", userID, "booking_id", bookingID)
+				if _, adminErr := h.pools.AdminPool().ExecContext(ctx,
+					"CALL sp_earn_loyalty_points(?, ?, ?)",
+					userID, bookingID, paidFloat,
+				); adminErr != nil {
+					h.log.Error("failed to credit loyalty points with admin pool as well", "error", adminErr, "user_id", userID, "booking_id", bookingID)
+				}
+			}
+		}
+
+		if showID := bookingShowID(ctx, repo, userID, bookingID); showID > 0 {
+			h.hub.Publish(showID, sse.EventSeatUpdate, models.SeatUpdateEvent{
+				ShowID:     showID,
+				Reason:     "booked",
+				ServerTime: time.Now().UTC(),
+			})
+		}
 	}
 
 	c.Header("Cache-Control", "no-store")
@@ -186,6 +206,11 @@ func (h *Handler) CancelBooking(c *gin.Context) {
 	if err != nil {
 		h.fail(c, err)
 		return
+	}
+
+	// Reverse loyalty points for cancelled booking
+	if _, err := h.pools.CustomerPool().ExecContext(ctx, "CALL sp_reverse_loyalty_points(?)", bookingID); err != nil {
+		_, _ = h.pools.AdminPool().ExecContext(ctx, "CALL sp_reverse_loyalty_points(?)", bookingID)
 	}
 
 	h.hub.Publish(detail.ShowID, sse.EventSeatUpdate, models.SeatUpdateEvent{

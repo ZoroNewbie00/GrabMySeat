@@ -429,6 +429,19 @@ SELECT * FROM v_theatre_revenue ORDER BY 1 LIMIT ?;
 -- Strict rule (confirmed, not checked in, within [show-2h, end]) lives in sp_scan_ticket; rows affected = 1 means admitted.
 CALL sp_scan_ticket(?);
 
+-- name: ForceScanTicket :execrows
+-- Demo / manager override: admits a confirmed ticket regardless of gate time window.
+UPDATE bookings SET checked_in = 1 WHERE ticket_code = ? AND status = 'CONFIRMED' AND checked_in = 0;
+
+-- name: DiagnoseTicket :one
+-- Explains why a scan failed (too early, too late, already used, cancelled, or not found).
+SELECT b.status, b.checked_in, s.show_datetime, s.end_datetime,
+       IF(NOW() < s.show_datetime - INTERVAL 2 HOUR, 1, 0) AS too_early,
+       IF(NOW() > s.end_datetime, 1, 0) AS too_late
+  FROM bookings b
+  JOIN shows s ON s.show_id = b.show_id
+ WHERE b.ticket_code = ?;
+
 -- ===========================================================================
 -- Admin analytics (plan section 8, query catalog)
 --

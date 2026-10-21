@@ -58,7 +58,7 @@ export function toApiError(status, payload = {}) {
  * @param {{ status: number, code: string, message: string, requestId: string|null, details: object|null }} err
  * @returns {{ severity: string, title: string, message: string, action: string, field?: string, requestId: string|null }}
  */
-export function describeApiError(err) {
+export function describeApiError(err, context = null) {
   switch (err.code) {
     case ErrorCode.BAD_REQUEST:
       return {
@@ -70,6 +70,15 @@ export function describeApiError(err) {
       };
 
     case ErrorCode.UNAUTHORIZED:
+      if (context === "login") {
+        return {
+          severity: "error",
+          title: "Sign-in failed",
+          message: err.message || "Email or password is incorrect.",
+          action: "inline",
+          requestId: err.requestId,
+        };
+      }
       return {
         severity: "error",
         title: "Session expired",
@@ -82,7 +91,7 @@ export function describeApiError(err) {
       return {
         severity: "error",
         title: "Access denied",
-        message: "You don't have access to this.",
+        message: err.message || "You don't have access to this.",
         action: "none",
         requestId: err.requestId,
       };

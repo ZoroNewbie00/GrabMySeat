@@ -329,7 +329,12 @@ func mapSignal(message string) *Error {
 		apiErr.Code = CodeForbidden
 		apiErr.Message = "History cannot be modified."
 
-	case containsAny(lower, "not permitted", "requires a confirmed booking"):
+	case containsAny(lower, "requires a confirmed booking"):
+		apiErr.Status = http.StatusForbidden
+		apiErr.Code = CodeForbidden
+		apiErr.Message = "Review requires a confirmed booking for this movie."
+
+	case containsAny(lower, "not permitted"):
 		apiErr.Status = http.StatusForbidden
 		apiErr.Code = CodeForbidden
 		apiErr.Message = "You are not allowed to do that."

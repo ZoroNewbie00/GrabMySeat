@@ -1,0 +1,31 @@
+erDiagram
+    users ||--o{ bookings : "places"
+    users ||--o{ refresh_tokens : "has"
+    users ||--o{ reviews : "writes"
+    users ||--o{ waitlist : "joins"
+    users ||--o{ notifications : "receives"
+    users ||--o{ loyalty_ledger : "accumulates"
+
+    cities ||--o{ theatres : "contains"
+    theatres ||--o{ screens : "has"
+    screens ||--o{ seats : "contains"
+    seats }o--|| seat_tiers : "has tier"
+
+    movies ||--o{ shows : "screened in"
+    movies ||--o{ movie_genres : "categorized as"
+    movies ||--o{ movie_cast : "features"
+    movies ||--o{ reviews : "receives"
+    genres ||--o{ movie_genres : "tags"
+
+    screens ||--o{ shows : "hosts"
+    shows ||--o{ show_seats : "inventories"
+    seats ||--o{ show_seats : "templates"
+
+    bookings ||--o{ booking_seats : "reserves"
+    bookings ||--o{ booking_food : "orders"
+    bookings ||--o{ payments : "settled by"
+    bookings ||--o{ cancellations : "refunded via"
+
+    show_seats ||--o{ booking_seats : "booked as"
+    coupons ||--o{ coupon_redemptions : "redeemed by"
+    food_items ||--o{ booking_food : "itemized in"

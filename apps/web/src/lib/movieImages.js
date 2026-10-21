@@ -20,14 +20,14 @@ export const MOVIE_MEDIA = {
     rating: 8.1
   },
   "Dangal": {
-    poster: "https://image.tmdb.org/t/p/w500/cJRPOLEexI7qp2DKtFfCh7YaaUG.jpg",
+    poster: "https://upload.wikimedia.org/wikipedia/en/9/99/Dangal_Poster.jpg",
     backdrop: "https://image.tmdb.org/t/p/w1280/l0fNAHLOFReQJsxCOmGWvJDnimn.jpg",
-    rating: 8.0
+    rating: 8.3
   },
   "3 Idiots": {
     poster: "https://image.tmdb.org/t/p/w500/66A9MqXOyVFCssoloscw79z8Tew.jpg",
-    backdrop: "https://image.tmdb.org/t/p/w1280/66A9MqXOyVFCssoloscw79z8Tew.jpg",
-    rating: 8.0
+    backdrop: "https://image.tmdb.org/t/p/w1280/u7kuUaySqXBVAtqEl9vkTkAzHV9.jpg",
+    rating: 8.4
   },
   "RRR": {
     poster: "https://image.tmdb.org/t/p/w500/ndRs5lADYm0PeVjuOxaMcInY0o2.jpg",
@@ -74,11 +74,25 @@ const NORMALIZED_MEDIA = Object.entries(MOVIE_MEDIA).reduce((acc, [key, val]) =>
 }, {});
 
 export function getPosterUrl(title = "", poster_path = "") {
+  const norm = normalizeTitle(title);
+  if (norm === "rrr") {
+    return NORMALIZED_MEDIA[norm]?.poster;
+  }
+  if (norm === "dangal") {
+    if (!poster_path || poster_path.includes("l0q6ahLWuhgKGbrSpHYv24eeTha") || !poster_path.startsWith("http")) {
+      return NORMALIZED_MEDIA[norm]?.poster || "https://upload.wikimedia.org/wikipedia/en/9/99/Dangal_Poster.jpg";
+    }
+  }
   if (poster_path) {
+    if (poster_path.includes("66A9MqXOyVFCssoloscw79z8OtQ")) {
+      return "https://image.tmdb.org/t/p/w500/66A9MqXOyVFCssoloscw79z8Tew.jpg";
+    }
+    if (poster_path.includes("l0q6ahLWuhgKGbrSpHYv24eeTha")) {
+      return "https://upload.wikimedia.org/wikipedia/en/9/99/Dangal_Poster.jpg";
+    }
     if (poster_path.startsWith("http")) return poster_path;
     return `https://image.tmdb.org/t/p/w500${poster_path}`;
   }
-  const norm = normalizeTitle(title);
   if (NORMALIZED_MEDIA[norm]?.poster) {
     return NORMALIZED_MEDIA[norm].poster;
   }
@@ -86,11 +100,22 @@ export function getPosterUrl(title = "", poster_path = "") {
 }
 
 export function getBackdropUrl(title = "", backdrop_path = "", poster_path = "") {
+  const norm = normalizeTitle(title);
+  if (norm === "dangal") {
+    if (!backdrop_path || backdrop_path.includes("9t0h6s54nUqH4x9N26JtXhV3m1g")) {
+      return NORMALIZED_MEDIA[norm]?.backdrop || "https://image.tmdb.org/t/p/w1280/l0fNAHLOFReQJsxCOmGWvJDnimn.jpg";
+    }
+  }
   if (backdrop_path) {
+    if (backdrop_path.includes("u7kuUeq94u7i09d1mNn920c5k9P")) {
+      return "https://image.tmdb.org/t/p/w1280/u7kuUaySqXBVAtqEl9vkTkAzHV9.jpg";
+    }
+    if (backdrop_path.includes("9t0h6s54nUqH4x9N26JtXhV3m1g")) {
+      return "https://image.tmdb.org/t/p/w1280/l0fNAHLOFReQJsxCOmGWvJDnimn.jpg";
+    }
     if (backdrop_path.startsWith("http")) return backdrop_path;
     return `https://image.tmdb.org/t/p/w1280${backdrop_path}`;
   }
-  const norm = normalizeTitle(title);
   if (NORMALIZED_MEDIA[norm]?.backdrop) {
     return NORMALIZED_MEDIA[norm].backdrop;
   }

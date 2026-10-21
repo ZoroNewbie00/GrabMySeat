@@ -37,11 +37,11 @@ export function useSeatStream(showId, options = {}) {
 
         eventSource.onopen = () => {
           if (isCleanedUp) return;
-          didConnectOnce = true;
-          setConnectionStatus("live");
-          if (onReconnectRef.current && didConnectOnce) {
+          if (didConnectOnce && onReconnectRef.current) {
             onReconnectRef.current();
           }
+          didConnectOnce = true;
+          setConnectionStatus("live");
         };
 
         // Backend emits "seat_update" events

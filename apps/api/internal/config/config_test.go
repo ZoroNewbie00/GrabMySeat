@@ -246,6 +246,29 @@ func TestProdAcceptsSecureDefaults(t *testing.T) {
 	})
 }
 
+func TestDevelopmentInspectorIsDisabledByDefault(t *testing.T) {
+	withEnv(t, nil, func() {
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if cfg.Security.DevInspector {
+			t.Fatal("development SQL inspector enabled without explicit opt-in")
+		}
+	})
+}
+
+func TestProdRejectsDevelopmentOnlyInspector(t *testing.T) {
+	withEnv(t, map[string]string{
+		"APP_ENV":           "prod",
+		"DEV_SQL_INSPECTOR": "true",
+	}, func() {
+		if _, err := Load(); err == nil {
+			t.Fatal("production accepted development-only diagnostics")
+		}
+	})
+}
+
 func TestIdlePoolCannotExceedMaxOpen(t *testing.T) {
 	// An idle cap above the open cap is unsatisfiable; the driver would clamp it
 	// silently, which hides the mistake.

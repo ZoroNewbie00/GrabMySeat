@@ -425,6 +425,10 @@ func consumeRows(rows *sqlx.Rows) error {
 		// The body is read by the caller when it needs values; iterating here
 		// only serves to reach the end of the set.
 	}
+	for rows.NextResultSet() {
+		for rows.Next() {
+		}
+	}
 	err := rows.Err()
 	closeErr := rows.Close()
 	if err != nil {

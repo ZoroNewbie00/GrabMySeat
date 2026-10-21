@@ -1,0 +1,188 @@
+openapi: 3.0.3
+info:
+  title: GrabMySeat API
+  version: 1.0.0
+  description: REST and SSE contract for the GrabMySeat cinema booking platform.
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: Health
+  - name: Authentication
+  - name: Catalogue
+  - name: Seats
+  - name: Bookings
+  - name: Administration
+paths:
+  /healthz:
+    get:
+      tags: [Health]
+      responses:
+        "200": { description: Process is alive }
+  /readyz:
+    get:
+      tags: [Health]
+      responses:
+        "200": { description: Both database pools are ready }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /api/auth/login:
+    post:
+      tags: [Authentication]
+      requestBody: { $ref: "#/components/requestBodies/Login" }
+      responses:
+        "200": { $ref: "#/components/responses/AuthResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/auth/refresh:
+    post:
+      tags: [Authentication]
+      responses:
+        "200": { $ref: "#/components/responses/AuthResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/auth/logout:
+    post:
+      tags: [Authentication]
+      responses:
+        "204": { description: Refresh session revoked }
+  /api/auth/me:
+    get:
+      tags: [Authentication]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Current principal }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/cities:
+    get:
+      tags: [Catalogue]
+      responses: { "200": { description: Cities } }
+  /api/movies:
+    get:
+      tags: [Catalogue]
+      parameters:
+        - { $ref: "#/components/parameters/Query" }
+      responses: { "200": { description: Movies matching the optional filters } }
+  /api/shows/{id}/seats:
+    get:
+      tags: [Seats]
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200": { description: Seat map }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/shows/{id}/seats/stream:
+    get:
+      tags: [Seats]
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Server-sent seat status events.
+          content:
+            text/event-stream:
+              schema: { type: string }
+  /api/shows/{id}/lock:
+    post:
+      tags: [Seats]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seat_ids]
+              properties:
+                seat_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items: { type: integer, format: int64 }
+      responses:
+        "201": { description: Seats held and price calculated by MySQL }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/bookings:
+    get:
+      tags: [Bookings]
+      security: [{ bearerAuth: [] }]
+      responses: { "200": { description: Caller bookings } }
+  /api/bookings/{bookingID}/confirm:
+    post:
+      tags: [Bookings]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/BookingId" }
+      responses:
+        "200": { description: Booking confirmed }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/admin/integrity:
+    get:
+      tags: [Administration]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Database integrity result }
+        "403": { $ref: "#/components/responses/Forbidden" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    BookingId:
+      name: bookingID
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    Query:
+      name: q
+      in: query
+      schema: { type: string }
+  requestBodies:
+    Login:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email, password]
+            properties:
+              email: { type: string, format: email }
+              password: { type: string, format: password }
+  schemas:
+    APIError:
+      type: object
+      required: [error, code, request_id]
+      properties:
+        error: { type: string }
+        code: { type: string }
+        request_id: { type: string }
+  responses:
+    AuthResponse:
+      description: Short-lived access token; refresh token is an HttpOnly cookie.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [access_token]
+            properties:
+              access_token: { type: string }
+    Unauthorized:
+      description: Authentication failed
+      content: { application/json: { schema: { $ref: "#/components/schemas/APIError" } } }
+    Forbidden:
+      description: Insufficient role or database privilege
+      content: { application/json: { schema: { $ref: "#/components/schemas/APIError" } } }
+    NotFound:
+      description: Resource not found
+      content: { application/json: { schema: { $ref: "#/components/schemas/APIError" } } }
+    Conflict:
+      description: Business or concurrency conflict
+      content: { application/json: { schema: { $ref: "#/components/schemas/APIError" } } }
+    ServiceUnavailable:
+      description: Dependency unavailable
+      content: { application/json: { schema: { $ref: "#/components/schemas/APIError" } } }

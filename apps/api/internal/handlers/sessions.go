@@ -29,13 +29,7 @@ func (h *Handler) ListSessions(c *gin.Context) {
 	ctx, cancel := timeoutContext(c, h.cfg.QueryTimeout)
 	defer cancel()
 
-	query := `
-		SELECT family_id, user_agent, ip_hash, created_at, used_at
-		  FROM refresh_tokens
-		 WHERE user_id = ? AND revoked = 0 AND expires_at > NOW()
-		 ORDER BY created_at DESC
-		 LIMIT 20`
-
+	query := "CALL sp_list_user_sessions(?)"
 	start := time.Now()
 	rows, err := h.pools.CustomerPool().QueryContext(ctx, query, userID)
 	dur := float64(time.Since(start).Milliseconds())
@@ -97,9 +91,9 @@ func (h *Handler) RevokeAllSessions(c *gin.Context) {
 	defer cancel()
 
 	start := time.Now()
-	_, err = h.pools.CustomerPool().ExecContext(ctx, "UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ?", userID)
+	_, err = h.pools.CustomerPool().ExecContext(ctx, "CALL sp_revoke_all_user_sessions(?)", userID)
 	dur := float64(time.Since(start).Milliseconds())
-	sqllog.Record("/api/auth/sessions", "UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ?", dur, userID)
+	sqllog.Record("/api/auth/sessions", "CALL sp_revoke_all_user_sessions(?)", dur, userID)
 
 	if err != nil {
 		h.fail(c, dberr.From(err))

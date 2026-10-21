@@ -146,10 +146,14 @@ func (h *Handler) registerPublic(engine *gin.Engine) {
 	// Payment Webhook (HMAC verified)
 	group.POST("/payments/webhook", h.PaymentWebhook)
 
-	// Dev and SQL Inspector endpoints
-	group.GET("/dev/sql-log", h.DevSQLLog)
-	group.GET("/dev/grants", h.DevGrants)
-	group.POST("/dev/concurrency-test", h.DevConcurrencyTest)
+	// Development diagnostics never exist in production. They additionally
+	// require the explicit inspector switch so a dev deployment cannot expose
+	// query text or concurrency controls by accident.
+	if h.cfg.IsDev() && h.cfg.Security.DevInspector {
+		group.GET("/dev/sql-log", h.DevSQLLog)
+		group.GET("/dev/grants", h.DevGrants)
+		group.POST("/dev/concurrency-test", h.DevConcurrencyTest)
+	}
 
 	// The seat stream is public and unauthenticated on purpose. It carries seat
 	// statuses and nothing else -- no user id, no price, no hold token -- which is
@@ -188,6 +192,7 @@ func (h *Handler) registerCustomer(engine *gin.Engine) {
 	group.PATCH("/notifications/:id/read", h.MarkNotificationRead)
 	group.POST("/bookings/:bookingID/food", h.AddFood)
 	group.GET("/loyalty", h.GetLoyalty)
+	group.POST("/loyalty/redeem", h.RedeemLoyalty)
 }
 
 // lockLimiter caps how many holds one caller may take per window.

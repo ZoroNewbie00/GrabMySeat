@@ -53,8 +53,8 @@ UPDATE movies SET
   rating = 8.3,
   runtime = 161,
   certificate = 'U',
-  poster_path = '/l0q6ahLWuhgKGbrSpHYv24eeTha.jpg',
-  backdrop_path = '/9t0h6s54nUqH4x9N26JtXhV3m1g.jpg',
+  poster_path = 'https://upload.wikimedia.org/wikipedia/en/9/99/Dangal_Poster.jpg',
+  backdrop_path = 'https://image.tmdb.org/t/p/w1280/l0fNAHLOFReQJsxCOmGWvJDnimn.jpg',
   overview = 'Former wrestler Mahavir Singh Phogat and his two wrestler daughters struggle towards glory at the Commonwealth Games in the face of societal oppression and bureaucratic indifference, proving that daughters are no less than sons.'
 WHERE title = 'Dangal';
 
@@ -63,8 +63,8 @@ UPDATE movies SET
   rating = 8.4,
   runtime = 170,
   certificate = 'U',
-  poster_path = '/66A9MqXOyVFCssoloscw79z8OtQ.jpg',
-  backdrop_path = '/u7kuUeq94u7i09d1mNn920c5k9P.jpg',
+  poster_path = '/66A9MqXOyVFCssoloscw79z8Tew.jpg',
+  backdrop_path = '/u7kuUaySqXBVAtqEl9vkTkAzHV9.jpg',
   overview = 'Two friends are searching for their long lost companion Rancho. They revisit their college days at Imperial College of Engineering and recall the memories of their friend who inspired them to think differently, challenge the status quo, and follow their true passions.'
 WHERE title = '3 Idiots';
 

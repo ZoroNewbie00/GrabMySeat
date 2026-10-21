@@ -6,12 +6,14 @@ export const SeatMatrix = ({
   selectedIds = [],
   onToggleSeat,
   conflictMessage,
+  lockError,
   onClearConflict,
   connectionStatus = "idle",
   showHeader,
   onProceed,
   isLocking = false,
   onClose,
+  counts,
 }) => {
   // Group seats by tier and row
   const groupedSeats = useMemo(() => {
@@ -63,9 +65,12 @@ export const SeatMatrix = ({
             <h2 className="text-xl font-bold text-white">
               {showHeader?.movieName || "Select Seats"}
             </h2>
-            <p className="text-sm text-neutral-400">
-              {showHeader?.theatreName} • {showHeader?.screenName}
-            </p>
+            <div className="flex items-center gap-2 text-sm text-neutral-400">
+              <span>{showHeader?.theatreName} • {showHeader?.screenName}</span>
+              {counts?.available !== undefined && (
+                <span className="text-emerald-400 font-semibold">• {counts.available} seats left</span>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-4">
@@ -94,9 +99,9 @@ export const SeatMatrix = ({
         </div>
 
         {/* Conflict Alert Banner */}
-        {conflictMessage && (
+        {(conflictMessage || lockError) && (
           <div className="mt-3 bg-red-950/80 border border-red-800 text-red-200 px-4 py-2 rounded-lg text-sm flex items-center justify-between">
-            <span>{conflictMessage}</span>
+            <span>{lockError || conflictMessage}</span>
             <button
               onClick={onClearConflict}
               className="text-xs underline hover:text-white ml-2"
@@ -156,17 +161,32 @@ export const SeatMatrix = ({
                         } else if (isAvailable) {
                           buttonClass = "border border-green-600/70 text-green-400 hover:bg-green-600 hover:text-white transition";
                         } else if (isLocked) {
-                          buttonClass = "bg-neutral-800/80 text-neutral-600 border border-neutral-700/50 cursor-not-allowed";
+                          buttonClass = "bg-red-950 text-red-300 border border-red-700/80 cursor-not-allowed";
+                        } else if (seat.status === "BOOKED") {
+                          buttonClass = "bg-neutral-800 text-neutral-400 border border-neutral-700 cursor-not-allowed opacity-60";
                         } else if (isBlocked) {
                           buttonClass = "bg-neutral-900 text-neutral-600 border border-neutral-800 line-through opacity-40 cursor-not-allowed";
                         }
+
+                        const statusLabel =
+                          seat.status === "BOOKED"
+                            ? "Sold"
+                            : seat.status === "LOCKED"
+                            ? isMine
+                              ? "Held (by you)"
+                              : "Held"
+                            : seat.status === "AVAILABLE"
+                            ? "Available"
+                            : seat.status === "BLOCKED"
+                            ? "Blocked"
+                            : seat.status;
 
                         return (
                           <button
                             key={seat.showSeatId}
                             disabled={!isAvailable && !isMine && !isSelected}
                             onClick={() => onToggleSeat(seat.showSeatId)}
-                            title={`Seat ${seat.row}${seat.number} • ₹${seat.price} • ${seat.status}`}
+                            title={`Seat ${seat.row}${seat.number} • ₹${seat.price} • ${statusLabel}`}
                             className={`w-7 h-7 text-xs rounded-t flex items-center justify-center transition-transform active:scale-95 ${buttonClass}`}
                           >
                             {seat.number}
@@ -192,12 +212,12 @@ export const SeatMatrix = ({
             <span>Selected</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-3.5 h-3.5 rounded bg-neutral-800 border border-neutral-700 opacity-40" />
-            <span>Blocked</span>
+            <span className="w-3.5 h-3.5 rounded bg-neutral-800 border border-neutral-700 opacity-60" />
+            <span>Sold</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-3.5 h-3.5 rounded bg-neutral-800 border border-neutral-700" />
-            <span>Sold / Held</span>
+            <span className="w-3.5 h-3.5 rounded bg-red-950 border border-red-700" />
+            <span>Held</span>
           </div>
         </div>
 

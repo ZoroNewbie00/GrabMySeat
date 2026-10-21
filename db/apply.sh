@@ -11,7 +11,7 @@ mig()  { mysql -ugms_migrator -p"$GMS_MIGRATOR_PASSWORD" $CONN --show-warnings "
 
 echo "1/4 bootstrap (root): database + gms_migrator";  envsubst < db/bootstrap.sql | root
 echo "2/4 migrations (gms_migrator)"
-for f in db/migrations/0001_schema.sql db/migrations/0002_views.sql db/migrations/0003_procedures.sql db/migrations/0004_triggers.sql db/migrations/0005_advanced_features.sql; do
+for f in db/migrations/0001_schema.sql db/migrations/0002_views.sql db/migrations/0003_procedures.sql db/migrations/0004_triggers.sql db/migrations/0005_advanced_features.sql db/migrations/0006_fix_lock_seat_id_namespace.sql; do
   echo "    $f"; mig < "$f"
 done
 echo "3/4 security (root): roles, grants, app accounts"

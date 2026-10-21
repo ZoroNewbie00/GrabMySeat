@@ -58,6 +58,7 @@ GRANT EXECUTE ON PROCEDURE grabmyseat.sp_record_login_attempt       TO 'gms_cust
 GRANT EXECUTE ON PROCEDURE grabmyseat.sp_record_security_event      TO 'gms_customer_role';
 GRANT EXECUTE ON PROCEDURE grabmyseat.sp_earn_loyalty_points        TO 'gms_customer_role';
 GRANT EXECUTE ON PROCEDURE grabmyseat.sp_reverse_loyalty_points     TO 'gms_customer_role';
+GRANT EXECUTE ON PROCEDURE grabmyseat.sp_redeem_loyalty_points      TO 'gms_customer_role';
 GRANT SELECT ON grabmyseat.v_loyalty_balance                       TO 'gms_customer_role';
 -- NOT granted to customers (deliberately): sp_generate_shows, sp_daily_revenue_report, sp_check_integrity, sp_cancel_show,
 -- sp_scan_ticket, sp_block_seat, sp_unblock_seat, sp_refresh_daily_summary, sp_verify_audit_chain, sp_send_show_reminders.

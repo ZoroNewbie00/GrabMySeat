@@ -49,7 +49,7 @@ export const HoldProvider = ({ children }) => {
     checkPending();
   }, [checkPending]);
 
-  const lockSeats = useCallback(async (showId, showSeatIds, options = {}) => {
+  const lockSeats = useCallback(async (showId, showSeatIds, options = {}, meta = {}) => {
     const res = await seatService.lockSeats(showId, showSeatIds, options);
     const holdData = {
       bookingId: res.booking_id,
@@ -60,6 +60,10 @@ export const HoldProvider = ({ children }) => {
       lockedUntil: res.locked_until,
       lockMinutes: res.lock_minutes,
       tiers: res.tiers,
+      movieName: meta.movieName || "",
+      theatreName: meta.theatreName || "",
+      showTime: meta.showTime || "",
+      venue: meta.theatreName || "",
     };
     setActiveHold(holdData);
     return holdData;

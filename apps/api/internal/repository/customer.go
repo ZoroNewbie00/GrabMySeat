@@ -258,7 +258,7 @@ func (r *CustomerRepo) MovieCast(ctx context.Context, movieID int64) ([]models.C
 	var cast []models.CastMember
 	for rows.Next() {
 		var member models.CastMember
-		if err := rows.StructScan(&member); err != nil {
+		if err := rows.Scan(&member.Name, &member.Role, &member.BillingOrder); err != nil {
 			return nil, err
 		}
 		cast = append(cast, member)
@@ -292,7 +292,12 @@ func (r *CustomerRepo) MovieShows(ctx context.Context, movieID int64, city, date
 	var shows []models.ShowListItem
 	for rows.Next() {
 		var show models.ShowListItem
-		if err := rows.StructScan(&show); err != nil {
+		if err := rows.Scan(
+			&show.ShowID, &show.MovieID, &show.MovieName,
+			&show.TheatreName, &show.CityName, &show.ScreenName,
+			&show.StartsAt, &show.TotalSeats, &show.Available,
+			&show.Locked, &show.Booked,
+		); err != nil {
 			return nil, err
 		}
 		shows = append(shows, show)
@@ -312,7 +317,10 @@ func (r *CustomerRepo) MovieReviews(ctx context.Context, movieID int64) ([]model
 	var reviews []models.Review
 	for rows.Next() {
 		var review models.Review
-		if err := rows.StructScan(&review); err != nil {
+		if err := rows.Scan(
+			&review.ReviewID, &review.MovieID, &review.Reviewer,
+			&review.Rating, &review.Comment, &review.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		reviews = append(reviews, review)
@@ -349,7 +357,12 @@ func (r *CustomerRepo) ShowsForCity(ctx context.Context, city string) ([]models.
 	var shows []models.ShowListItem
 	for rows.Next() {
 		var show models.ShowListItem
-		if err := rows.StructScan(&show); err != nil {
+		if err := rows.Scan(
+			&show.ShowID, &show.MovieID, &show.MovieName,
+			&show.TheatreName, &show.CityName, &show.ScreenName,
+			&show.StartsAt, &show.TotalSeats, &show.Available,
+			&show.Locked, &show.Booked,
+		); err != nil {
 			return nil, err
 		}
 		shows = append(shows, show)
@@ -628,7 +641,7 @@ func (r *CustomerRepo) bookingSeatLines(ctx context.Context, userID, bookingID i
 	var lines []models.BookingSeatLine
 	for rows.Next() {
 		var line models.BookingSeatLine
-		if err := rows.StructScan(&line); err != nil {
+		if err := rows.Scan(&line.RowLabel, &line.SeatNumber, &line.TierName, &line.PricePaid); err != nil {
 			return nil, err
 		}
 		lines = append(lines, line)
@@ -753,7 +766,7 @@ func (r *CustomerRepo) FoodItems(ctx context.Context) ([]models.FoodItem, error)
 	var items []models.FoodItem
 	for rows.Next() {
 		var item models.FoodItem
-		if err := rows.StructScan(&item); err != nil {
+		if err := rows.Scan(&item.ItemID, &item.Name, &item.Category, &item.Price, &item.Veg); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -881,7 +894,7 @@ func (r *CustomerRepo) ListCities(ctx context.Context) ([]City, error) {
 	var cities []City
 	for rows.Next() {
 		var city City
-		if err := rows.StructScan(&city); err != nil {
+		if err := rows.Scan(&city.CityID, &city.Name, &city.State); err != nil {
 			return nil, err
 		}
 		cities = append(cities, city)

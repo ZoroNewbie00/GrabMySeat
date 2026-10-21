@@ -1,0 +1,29 @@
+sequenceDiagram
+    autonumber
+    actor User as Customer Client
+    participant API as Gin Handler (POST /shows/:id/lock)
+    participant Auth as Auth Middleware (RS256)
+    participant Repo as Customer Repository
+    participant DB as MySQL (gms_customer pool)
+    participant SSE as SSE Hub
+    actor Other as Other Customers
+
+    User->>API: POST /api/shows/42/lock {seat_ids: [101, 102]}
+    API->>Auth: Validate JWT Access Token
+    Auth-->>API: Principal (UserID=7, Role=CUSTOMER)
+    API->>Repo: LockSeats(ctx, userID, showID, seatIDs)
+    Repo->>DB: InTx / WithRetry: CALL sp_lock_seats(7, 42, '101,102', ...)
+    Note over DB: Sort seat IDs ascending to prevent deadlocks<br/>SELECT ... FOR UPDATE on show_seats<br/>Check available & unexpired<br/>Insert PENDING booking<br/>Freeze price snapshot
+    alt Seat taken or locked by another
+        DB-->>Repo: MySQL Error 1644 (SEAT_UNAVAILABLE)
+        Repo-->>API: dberr.From(err)
+        API-->>User: 409 Conflict {code: "SEAT_UNAVAILABLE", seats: [101]}
+    else Deadlock (1213) or Lock Wait (1205)
+        DB-->>Repo: MySQL Error 1213
+        Repo->>DB: Automatic retry with jittered backoff
+        DB-->>Repo: Success on retry
+        Repo-->>API: Booking ID, ExpiresAt, Seats
+        API->>SSE: Publish(showID, seatUpdateEvent)
+        SSE-->>Other: Push seat_update {seat_ids: [101, 102], status: "LOCKED"}
+        API-->>User: 201 Created {booking_id: "...", expires_at: "..."}
+    end

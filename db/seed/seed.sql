@@ -23,10 +23,28 @@ INSERT IGNORE INTO refund_policies (min_hours_before_show, refund_percent) VALUE
 
 INSERT IGNORE INTO cities (name, state) VALUES ('Mumbai','Maharashtra'), ('Pune','Maharashtra'), ('Bengaluru','Karnataka'), ('Delhi','Delhi');
 
--- 12 theatres (3 per city) x 3 screens x 100 seats (rows A-J x 10: A-D Silver, E-H Gold, I-J Platinum)
-INSERT IGNORE INTO theatres (city_id, name)
-SELECT c.city_id, CONCAT(n.label, ' ', c.name)
-  FROM cities c JOIN (SELECT 'Galaxy Multiplex' AS label UNION ALL SELECT 'Starlight Cinemas' UNION ALL SELECT 'Grand Screens') n;
+-- 12 realistic brand theatres (3 per city: PVR, INOX, Cinepolis) x 3 screens x 100 seats
+INSERT IGNORE INTO theatres (city_id, name, address)
+SELECT c.city_id, t.name, t.address
+FROM cities c
+JOIN (
+  -- Bengaluru
+  SELECT 'Bengaluru' AS city, 'PVR Forum IMAX, Koramangala' AS name, 'Hosur Road, Koramangala, Bengaluru' AS address UNION ALL
+  SELECT 'Bengaluru', 'INOX Megaplex, Phoenix Marketcity Whitefield', 'Whitefield Main Road, Bengaluru' UNION ALL
+  SELECT 'Bengaluru', 'Cinepolis Cinemas, Orion Mall Rajajinagar', 'Dr Rajkumar Rd, Rajajinagar, Bengaluru' UNION ALL
+  -- Mumbai
+  SELECT 'Mumbai', 'PVR ICON, Phoenix Palladium Lower Parel', 'Senapati Bapat Marg, Lower Parel, Mumbai' UNION ALL
+  SELECT 'Mumbai', 'INOX Insignia, Atria Mall Worli', 'Dr Annie Besant Rd, Worli, Mumbai' UNION ALL
+  SELECT 'Mumbai', 'Cinepolis VIP, Viviana Mall Thane', 'Eastern Express Hwy, Thane West, Mumbai' UNION ALL
+  -- Delhi
+  SELECT 'Delhi', 'PVR Director''s Cut, Ambience Mall Vasant Kunj', 'Nelson Mandela Marg, Vasant Kunj, New Delhi' UNION ALL
+  SELECT 'Delhi', 'INOX, Nehru Place', 'Eros Corporate Tower, Nehru Place, New Delhi' UNION ALL
+  SELECT 'Delhi', 'Cinepolis, DLF Avenue Saket', 'Press Enclave Marg, Saket, New Delhi' UNION ALL
+  -- Pune
+  SELECT 'Pune', 'PVR IMAX, Phoenix Marketcity Viman Nagar', 'Viman Nagar, Pune' UNION ALL
+  SELECT 'Pune', 'Cinepolis, Westend Mall Aundh', 'Near Parihar Chowk, Aundh, Pune' UNION ALL
+  SELECT 'Pune', 'INOX, Amanora Mall Hadapsar', 'Amanora Park Town, Hadapsar, Pune'
+) t ON c.name = t.city;
 
 INSERT IGNORE INTO screens (theatre_id, name, total_seats)
 SELECT t.theatre_id, CONCAT('Screen ', k.n), 100 FROM theatres t JOIN (SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3) k;

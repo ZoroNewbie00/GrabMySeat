@@ -18,8 +18,8 @@ sub-guide that matches your task before editing anything.
 
 | Task | Read |
 |------|------|
-| Go/Gin API, auth, handlers, repositories | [backend/CLAUDE.md](backend/CLAUDE.md) |
-| React components, hooks, styling, tokens | [frontend/CLAUDE.md](frontend/CLAUDE.md) |
+| Go/Gin API, auth, handlers, repositories | [apps/api/CLAUDE.md](apps/api/CLAUDE.md) |
+| React components, hooks, styling, tokens | [apps/web/README.md](apps/web/README.md) |
 | Schema, stored routines, migrations, backups | [db/CLAUDE.md](db/CLAUDE.md) |
 | Hooks, agent, slash commands | [.opencode/CLAUDE.md](.opencode/CLAUDE.md) |
 
@@ -27,7 +27,7 @@ sub-guide that matches your task before editing anything.
 
 ```
 GrabMySeat/
-├── backend/                    # Go + Gin API (compiles, 9 test packages pass)
+├── apps/api/                   # Go + Gin API
 │   ├── cmd/api/main.go         # Entrypoint
 │   ├── internal/
 │   │   ├── config/             # Env config, fails fast on bad config
@@ -41,7 +41,7 @@ GrabMySeat/
 │   │   └── sse/                # Seat event hub
 │   ├── go.mod
 │   └── README.md
-├── frontend/                   # React 18 + Vite + Tailwind SPA
+├── apps/web/                   # React 18 + Create React App + Tailwind SPA
 │   ├── src/components/         # seats/, showtimes/, checkout/, ui/
 │   ├── src/hooks/              # useSeatStream, useCountdown
 │   ├── src/theme/              # tokens.json (source of truth), brand.js
@@ -68,7 +68,7 @@ GrabMySeat/
 **Stack**: React SPA + Go/Gin API + MySQL 8 + Kafka
 
 ```
-Browser ──> Vite (5173) ──> Go/Gin (8080) ──> MySQL 8
+Browser ──> CRA dev server (3000) ──> Go/Gin (8080) ──> MySQL 8
                                             └─> Kafka (seat + booking events)
 ```
 
@@ -101,12 +101,12 @@ JWT claim ──> internal/database.PoolForRole ──> gms_customer pool (read/
 
 ## Tech Stack
 
-- **Frontend**: React 18, Vite 6, Tailwind CSS 3.4, no component library
-- **Backend**: Go (see `backend/go.mod`), Gin 1.10, `sqlx` 1.4, `golang-jwt` v5
+- **Frontend**: React 18, Create React App, Tailwind CSS 3.4, no component library
+- **Backend**: Go (see `apps/api/go.mod`), Gin 1.10, `sqlx` 1.4, `golang-jwt` v5
 - **Database**: MySQL 8.0.40, InnoDB, `REPEATABLE READ`, Event Scheduler, binlog ON
 - **Streaming**: Kafka 3.8 (KRaft) for seat/booking events; SSE to the browser
 - **Infra**: Docker Compose, internal network for data services
-- **Validation**: `gofmt`, `go vet`, `go build`, `go test -race`; `npm run verify`
+- **Validation**: `gofmt`, `go vet`, `go build`, `go test -race`; `npm test` and `npm run build`
 
 ## Setup
 
@@ -119,10 +119,10 @@ docker compose up -d mysql kafka
 #    security.sql, seed); then bash db/tests/verify.sh against live MySQL.
 
 # 3. Backend
-cd backend && go mod download && go build ./...
+cd apps/api && go mod download && go build ./...
 
 # 4. Frontend
-cd frontend && npm install
+cd apps/web && npm install
 ```
 
 **Prerequisites**: Go (module targets `go 1.26.7`), Node 20+, Docker, Git Bash or WSL
@@ -133,18 +133,18 @@ cd frontend && npm install
 
 ```bash
 # Backend
-cd backend
+cd apps/api
 gofmt -l .                 # Must print nothing
 go vet ./...               # Must print nothing
 go build ./...
-go test ./...              # 9 packages
+go test ./...              # package count may change as handlers are added
 go test -race ./...        # Race detector
 
 # Frontend
-cd frontend
+cd apps/web
 npm run dev                # Dev server
 npm run build              # Production build
-npm run verify             # 62 compiled-CSS design-system checks
+npm test -- --watchAll=false
 
 # Database
 docker compose up -d mysql
@@ -169,9 +169,9 @@ bash scripts/pitr-restore.sh --help
 - **Backend integration**: requires a live MySQL — `sp_lock_seats` under concurrency,
   transactions, idempotency persistence, end-to-end SSE. The database-layer checks were run
   live once (see `db/DBA_REPORT.md`), but the full HTTP round trip is **not yet exercised**
-  in this environment; see `backend/README.md` for the explicit gap list.
-- **Frontend**: `npm run verify` checks the *compiled* CSS, not source. It catches a whole
-  class of silent Tailwind failures (see `frontend/README.md`).
+  in this environment; see `apps/api/README.md` for the explicit gap list.
+- **Frontend**: `npm test -- --watchAll=false` plus `npm run build` verifies runtime logic and
+  production bundling (see `apps/web/README.md`).
 
 ## Important Notes
 
