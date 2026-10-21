@@ -456,22 +456,6 @@ Here is a quick reference for viva questions and how GrabMySeat directly address
 
 ---
 
-## 🎨 UI Showcase
-
-<div align="center">
-
-| Homepage & Movie Catalog | Seat Matrix & Live Selection |
-| :---: | :---: |
-| <img src="apps/web/src/Screenshots/Home.png" width="400px"/> | <img src="apps/web/src/Screenshots/Movie.png" width="400px"/> |
-
-| Secure Authentication | Payment & Settlement Modal |
-| :---: | :---: |
-| <img src="apps/web/src/Screenshots/SignIn.png" width="400px"/> | <img src="apps/web/src/Screenshots/Payment.png" width="400px"/> |
-
-</div>
-
----
-
 ## 🤝 Contributing & License
 
 Contributions, issues, and feature requests are welcome. Feel free to check the [issues page](https://github.com/ZoroNewbie00/GrabMySeat/issues).
