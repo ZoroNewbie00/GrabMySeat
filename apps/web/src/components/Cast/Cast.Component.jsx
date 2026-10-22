@@ -29,7 +29,7 @@ const Cast = ({ name, role, castName, image, imdbId }) => {
       <div className="relative w-24 h-24 rounded-full bg-neutral-800 border-2 border-neutral-700/80 group-hover:border-amber-400 group-hover:ring-4 group-hover:ring-amber-400/20 overflow-hidden flex items-center justify-center text-neutral-400 font-bold text-xl mb-2 transition-all duration-300 shadow-md">
         {image && !imageError ? (
           <img
-            src={`https://image.tmdb.org/t/p/w276_and_h350_face${image}`}
+            src={image.startsWith("http") ? image : `https://image.tmdb.org/t/p/w276_and_h350_face${image}`}
             alt={actorName}
             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
             loading="lazy"
@@ -40,11 +40,6 @@ const Cast = ({ name, role, castName, image, imdbId }) => {
             {initials}
           </span>
         )}
-
-        {/* Floating IMDb badge */}
-        <span className="absolute bottom-0 right-0 bg-amber-400 text-black text-[9px] font-black px-1.5 py-0.5 rounded-tl-md shadow-md tracking-wider flex items-center gap-0.5 select-none border-t border-l border-amber-300/40">
-          IMDb
-        </span>
       </div>
 
       <h4 className="text-sm font-semibold text-white group-hover:text-amber-400 transition-colors duration-200 truncate max-w-[120px]">

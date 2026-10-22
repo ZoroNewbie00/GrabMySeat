@@ -9,6 +9,7 @@ export const HoldContext = createContext({
   releaseHold: async () => {},
   checkPending: async () => {},
   clearHold: () => {},
+  updateHoldTotal: () => {},
 });
 
 export const HoldProvider = ({ children }) => {
@@ -85,6 +86,10 @@ export const HoldProvider = ({ children }) => {
     setActiveHold(null);
   }, []);
 
+  const updateHoldTotal = useCallback((newTotal) => {
+    setActiveHold((prev) => (prev ? { ...prev, totalAmount: String(newTotal) } : prev));
+  }, []);
+
   const value = {
     activeHold,
     isHolding: Boolean(activeHold),
@@ -92,6 +97,7 @@ export const HoldProvider = ({ children }) => {
     releaseHold,
     checkPending,
     clearHold,
+    updateHoldTotal,
   };
 
   return <HoldContext.Provider value={value}>{children}</HoldContext.Provider>;

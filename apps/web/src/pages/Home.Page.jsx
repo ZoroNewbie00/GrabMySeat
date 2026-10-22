@@ -177,21 +177,12 @@ const HomePage = () => {
 
                   {/* Premieres Section */}
                   {displayedPremieres.length > 0 && (
-                    <div className="bg-neutral-900/90 py-8 px-4 md:px-6 rounded-2xl border border-neutral-800">
-                      <div className="hidden md:block mb-4 overflow-hidden rounded-xl">
-                        <img
-                          src="https://in.bmscdn.com/discovery-catalog/collections/tr:w-1440,h-120/premiere-rupay-banner-web-collection-202104230555.png"
-                          alt="Premiere RuPay"
-                          className="w-full h-auto object-cover"
-                        />
-                      </div>
-                      <PosterSlider
-                        title="Premiers"
-                        subtitle="Brand new releases every Friday"
-                        posters={displayedPremieres}
-                        isDark={true}
-                      />
-                    </div>
+                    <PosterSlider
+                      title="Premiere"
+                      subtitle="Brand new releases every week"
+                      posters={displayedPremieres}
+                      isDark={true}
+                    />
                   )}
 
                   {/* Online Streaming Events */}

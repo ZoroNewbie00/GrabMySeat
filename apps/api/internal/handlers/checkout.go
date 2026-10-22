@@ -261,9 +261,8 @@ func (h *Handler) RefundPreview(c *gin.Context) {
 // procedure also re-checks that the booking is the caller's and still PENDING,
 // which is why there is no read-then-write here.
 //
-// quantity 1 means insert-or-set; quantity 0 is not accepted (see the body
-// binding) because removing a line is a different intent that belongs to its
-// own request, and the CHECK on quantity already forbids 0.
+// quantity >= 1 inserts or updates; quantity 0 removes the line (see
+// sp_add_food_to_booking).
 func (h *Handler) AddFood(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -289,7 +288,7 @@ func (h *Handler) AddFood(c *gin.Context) {
 		return
 	}
 
-	total, err := repo.AddFood(ctx, userID, bookingID, body.ItemID, body.Quantity)
+	total, err := repo.AddFood(ctx, userID, bookingID, body.ItemID, *body.Quantity)
 	if err != nil {
 		h.fail(c, err)
 		return

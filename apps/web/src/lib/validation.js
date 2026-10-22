@@ -27,7 +27,7 @@ export const PHONE_MAX = 20; // auth.go:registerRequest binding:"max=20"
 export const RATING_MIN = 1; // api.go:AddReviewRequest binding:"min=1"
 export const RATING_MAX = 10; // api.go:AddReviewRequest binding:"max=10"
 export const COMMENT_MAX = 1000; // api.go:AddReviewRequest binding:"max=1000"
-export const FOOD_QTY_MIN = 1; // api.go:AddFoodRequest binding:"min=1"
+export const FOOD_QTY_MIN = 0; // 0 removes the item; 1..10 sets quantity
 export const FOOD_QTY_MAX = 10; // api.go:AddFoodRequest binding:"max=10"
 export const WAITLIST_SEATS_MIN = 1; // api.go:JoinWaitlistRequest binding:"min=1"
 export const WAITLIST_SEATS_MAX = 10; // api.go:JoinWaitlistRequest binding:"max=10"

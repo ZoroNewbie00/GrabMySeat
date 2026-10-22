@@ -279,10 +279,11 @@ type Notification struct {
 }
 
 // AddFoodRequest is the body for POST /bookings/:id/food. The unit price comes
-// from food_items, so there is deliberately no price field to spoof.
+// from food_items, so there is deliberately no price field to spoof. Quantity 0
+// removes the line item.
 type AddFoodRequest struct {
 	ItemID   int64 `json:"item_id" binding:"required,min=1"`
-	Quantity int   `json:"quantity" binding:"required,min=1,max=10"`
+	Quantity *int  `json:"quantity" binding:"required,min=0,max=10"`
 }
 
 // MovieRevenueRow is one line of the top-movies-per-city report (Q11).
