@@ -86,46 +86,24 @@ func NewManager(privateKey *rsa.PrivateKey, publicKey *rsa.PublicKey, cfg config
 	}
 }
 
-// LoadManager reads the RSA key pair from disk or from inline PEM content.
+// LoadManager reads the RSA key pair from disk.
 //
-// Key material is resolved in priority order:
-//  1. Inline PEM content (JWT_PRIVATE_KEY_CONTENT / JWT_PUBLIC_KEY_CONTENT) —
-//     used in cloud deployments (Railway, Vercel) where writing files to the
-//     container filesystem is impractical.
-//  2. File path (JWT_PRIVATE_KEY_PATH / JWT_PUBLIC_KEY_PATH) — used locally.
-//
-// The private key must never be readable by the frontend or baked into an image.
+// Only the private key can issue tokens and the public key can verify them, so
+// loading them together is a convenience for the single-process server. The
+// private key file must never be readable by the frontend or baked into an
+// image.
 func LoadManager(cfg config.JWTConfig) (*Manager, error) {
-	var (
-		privateKey *rsa.PrivateKey
-		publicKey  *rsa.PublicKey
-		err        error
-	)
-
-	switch {
-	case cfg.PrivateKeyContent != "":
-		privateKey, err = ParsePrivateKey([]byte(cfg.PrivateKeyContent))
-	case cfg.PrivateKeyPath != "":
-		privateKey, err = LoadPrivateKey(cfg.PrivateKeyPath)
-	default:
+	if cfg.PrivateKeyPath == "" || cfg.PublicKeyPath == "" {
 		return nil, ErrNoKeyMaterial
 	}
+	privateKey, err := LoadPrivateKey(cfg.PrivateKeyPath)
 	if err != nil {
 		return nil, err
 	}
-
-	switch {
-	case cfg.PublicKeyContent != "":
-		publicKey, err = ParsePublicKey([]byte(cfg.PublicKeyContent))
-	case cfg.PublicKeyPath != "":
-		publicKey, err = LoadPublicKey(cfg.PublicKeyPath)
-	default:
-		return nil, ErrNoKeyMaterial
-	}
+	publicKey, err := LoadPublicKey(cfg.PublicKeyPath)
 	if err != nil {
 		return nil, err
 	}
-
 	if publicKey.N.Cmp(privateKey.N) != 0 {
 		return nil, errors.New("auth: the public key does not match the private key")
 	}
@@ -135,56 +113,26 @@ func LoadManager(cfg config.JWTConfig) (*Manager, error) {
 	return NewManager(privateKey, publicKey, cfg), nil
 }
 
-// normalizePEM cleans up PEM key content that may have arrived from an environment
-// variable with escaped newlines (\n), surrounding quotes, or base64 encoding.
-func normalizePEM(raw []byte) []byte {
-	s := strings.TrimSpace(string(raw))
-	if len(s) == 0 {
-		return raw
-	}
-	// Strip surrounding quotes if present from .env parsing
-	if len(s) >= 2 {
-		if (s[0] == '"' && s[len(s)-1] == '"') || (s[0] == '\'' && s[len(s)-1] == '\'') {
-			s = s[1 : len(s)-1]
+// LoadPrivateKey reads a PEM-encoded PKCS#1 or PKCS#8 RSA private key from a file,
+// direct PEM string, or the JWT_PRIVATE_KEY environment variable.
+func LoadPrivateKey(path string) (*rsa.PrivateKey, error) {
+	var raw []byte
+	if strings.Contains(path, "-----BEGIN") {
+		raw = []byte(path)
+	} else if data, err := os.ReadFile(path); err == nil {
+		raw = data
+	} else if envVal := os.Getenv("JWT_PRIVATE_KEY"); envVal != "" {
+		if decoded, b64err := base64.StdEncoding.DecodeString(envVal); b64err == nil && strings.Contains(string(decoded), "-----BEGIN") {
+			raw = decoded
+		} else {
+			raw = []byte(envVal)
 		}
+	} else {
+		return nil, fmt.Errorf("auth: read private key: %w", err)
 	}
-	// Replace literal \n with real newline characters
-	s = strings.ReplaceAll(s, `\r\n`, "\n")
-	s = strings.ReplaceAll(s, `\n`, "\n")
-	s = strings.ReplaceAll(s, "\r", "")
-
-	// Check if this decodes as PEM directly
-	block, _ := pem.Decode([]byte(s))
-	if block != nil {
-		return []byte(s)
-	}
-
-	// Try base64 decoding if direct PEM decode didn't find a block
-	if decoded, err := base64.StdEncoding.DecodeString(s); err == nil {
-		decStr := strings.ReplaceAll(string(decoded), `\r\n`, "\n")
-		decStr = strings.ReplaceAll(decStr, `\n`, "\n")
-		if b, _ := pem.Decode([]byte(decStr)); b != nil {
-			return []byte(decStr)
-		}
-	}
-	if decoded, err := base64.RawStdEncoding.DecodeString(s); err == nil {
-		decStr := strings.ReplaceAll(string(decoded), `\r\n`, "\n")
-		decStr = strings.ReplaceAll(decStr, `\n`, "\n")
-		if b, _ := pem.Decode([]byte(decStr)); b != nil {
-			return []byte(decStr)
-		}
-	}
-
-	return []byte(s)
-}
-
-// ParsePrivateKey decodes a PEM-encoded PKCS#1 or PKCS#8 RSA private key from
-// raw bytes. This is used when the key is supplied as an inline environment
-// variable rather than a file path.
-func ParsePrivateKey(raw []byte) (*rsa.PrivateKey, error) {
-	block, _ := pem.Decode(normalizePEM(raw))
+	block, _ := pem.Decode(raw)
 	if block == nil {
-		return nil, errors.New("auth: private key content is not PEM encoded")
+		return nil, fmt.Errorf("auth: private key is not PEM encoded")
 	}
 	if key, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
 		return key, nil
@@ -200,12 +148,26 @@ func ParsePrivateKey(raw []byte) (*rsa.PrivateKey, error) {
 	return key, nil
 }
 
-// ParsePublicKey decodes a PEM-encoded PKIX RSA public key from raw bytes.
-// This is used when the key is supplied as an inline environment variable.
-func ParsePublicKey(raw []byte) (*rsa.PublicKey, error) {
-	block, _ := pem.Decode(normalizePEM(raw))
+// LoadPublicKey reads a PEM-encoded PKIX or certificate public key from a file,
+// direct PEM string, or the JWT_PUBLIC_KEY environment variable.
+func LoadPublicKey(path string) (*rsa.PublicKey, error) {
+	var raw []byte
+	if strings.Contains(path, "-----BEGIN") {
+		raw = []byte(path)
+	} else if data, err := os.ReadFile(path); err == nil {
+		raw = data
+	} else if envVal := os.Getenv("JWT_PUBLIC_KEY"); envVal != "" {
+		if decoded, b64err := base64.StdEncoding.DecodeString(envVal); b64err == nil && strings.Contains(string(decoded), "-----BEGIN") {
+			raw = decoded
+		} else {
+			raw = []byte(envVal)
+		}
+	} else {
+		return nil, fmt.Errorf("auth: read public key: %w", err)
+	}
+	block, _ := pem.Decode(raw)
 	if block == nil {
-		return nil, errors.New("auth: public key content is not PEM encoded")
+		return nil, fmt.Errorf("auth: public key is not PEM encoded")
 	}
 	if parsed, err := x509.ParsePKIXPublicKey(block.Bytes); err == nil {
 		key, ok := parsed.(*rsa.PublicKey)
@@ -223,24 +185,6 @@ func ParsePublicKey(raw []byte) (*rsa.PublicKey, error) {
 		return nil, errors.New("auth: certificate does not carry an RSA key")
 	}
 	return key, nil
-}
-
-// LoadPrivateKey reads a PEM-encoded PKCS#1 or PKCS#8 RSA private key from a file.
-func LoadPrivateKey(path string) (*rsa.PrivateKey, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("auth: read private key: %w", err)
-	}
-	return ParsePrivateKey(raw)
-}
-
-// LoadPublicKey reads a PEM-encoded PKIX or certificate public key from a file.
-func LoadPublicKey(path string) (*rsa.PublicKey, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("auth: read public key: %w", err)
-	}
-	return ParsePublicKey(raw)
 }
 
 // Issue mints an access token for an already-authenticated principal.

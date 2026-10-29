@@ -288,6 +288,26 @@ func TestCORSExposesTheHeadersAClientNeeds(t *testing.T) {
 	}
 }
 
+func TestCORSAllowsFrontendURLEnvironmentVariable(t *testing.T) {
+	t.Setenv("FRONTEND_URL", "https://grabmyseat.vercel.app/")
+
+	engine := newEngine()
+	engine.Use(CORS([]string{"http://localhost:5173"}, true))
+	engine.GET("/", ok())
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Header.Set("Origin", "https://grabmyseat.vercel.app")
+	engine.ServeHTTP(recorder, request)
+
+	if got := recorder.Header().Get("Access-Control-Allow-Origin"); got != "https://grabmyseat.vercel.app" {
+		t.Errorf("expected Access-Control-Allow-Origin for FRONTEND_URL, got %q", got)
+	}
+	if got := recorder.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
+		t.Errorf("expected Access-Control-Allow-Credentials to be true, got %q", got)
+	}
+}
+
 func TestRateLimitStopsTheSixthLogin(t *testing.T) {
 	engine := newEngine()
 	engine.Use(RequestID())

@@ -1,4 +1,9 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "framework": "create-react-app",
+  "buildCommand": "CI=false npm run build",
+  "outputDirectory": "build",
   "rewrites": [
     {
       "source": "/api/:path*",
@@ -18,4 +23,3 @@
     }
   ]
 }
-

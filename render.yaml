@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: grabmyseat-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: ./apps/api
+    plan: starter
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_ENV
+        value: prod
+      - key: HTTP_ADDR
+        value: ":8080"
+      - key: FRONTEND_URL
+        sync: false
+      - key: DB_CUSTOMER_DSN
+        sync: false
+      - key: DB_ADMIN_DSN
+        sync: false
+      - key: JWT_PRIVATE_KEY
+        sync: false
+      - key: JWT_PUBLIC_KEY
+        sync: false
+      - key: JWT_COOKIE_SECURE
+        value: "true"

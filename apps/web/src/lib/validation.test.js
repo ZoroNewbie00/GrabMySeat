@@ -64,9 +64,10 @@ describe("Validation rules", () => {
     expect(validateRating(8)).toBeNull();
   });
 
-  test("validates food quantity (1..10)", () => {
-    expect(validateFoodQuantity(0)).toContain("between 1 and 10");
-    expect(validateFoodQuantity(11)).toContain("between 1 and 10");
+  test("validates food quantity (0..10)", () => {
+    expect(validateFoodQuantity(-1)).toContain("between 0 and 10");
+    expect(validateFoodQuantity(11)).toContain("between 0 and 10");
+    expect(validateFoodQuantity(0)).toBeNull();
     expect(validateFoodQuantity(3)).toBeNull();
   });
 

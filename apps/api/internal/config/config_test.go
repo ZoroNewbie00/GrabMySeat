@@ -219,6 +219,31 @@ func TestCORSAllowlistAcceptsSeveralOrigins(t *testing.T) {
 	})
 }
 
+func TestCORSIncludesFrontendURL(t *testing.T) {
+	withEnv(t, map[string]string{
+		"CORS_ORIGINS": "https://app1.example.com",
+		"FRONTEND_URL": "https://grabmyseat.vercel.app/",
+	}, func() {
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		found := false
+		for _, o := range cfg.Security.CORSOrigins {
+			if o == "https://grabmyseat.vercel.app" {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("FRONTEND_URL origin not found in %v", cfg.Security.CORSOrigins)
+		}
+		if len(cfg.Security.CORSOrigins) != 2 {
+			t.Fatalf("expected 2 origins, got %d: %v", len(cfg.Security.CORSOrigins), cfg.Security.CORSOrigins)
+		}
+	})
+}
+
 func TestProdRefusesInsecureSettings(t *testing.T) {
 	// The two settings that are fine in a demo and unacceptable in production.
 	cases := map[string]map[string]string{

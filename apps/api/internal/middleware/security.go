@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -100,17 +101,32 @@ func BodyLimit(maxBytes int64) gin.HandlerFunc {
 func CORS(origins []string, allowCredentials bool) gin.HandlerFunc {
 	allowed := make(map[string]struct{}, len(origins))
 	for _, origin := range origins {
-		allowed[origin] = struct{}{}
+		cleaned := strings.TrimRight(strings.TrimSpace(origin), "/")
+		if cleaned != "" {
+			allowed[cleaned] = struct{}{}
+		}
 	}
+
+	// Check FRONTEND_URL env var and merge any origins into the allowlist
+	if frontendURL := os.Getenv("FRONTEND_URL"); strings.TrimSpace(frontendURL) != "" {
+		for _, part := range strings.Split(frontendURL, ",") {
+			cleaned := strings.TrimRight(strings.TrimSpace(part), "/")
+			if cleaned != "" {
+				allowed[cleaned] = struct{}{}
+			}
+		}
+	}
+
 	allowedMethods := "GET, POST, PUT, PATCH, DELETE, OPTIONS"
-	allowedHeaders := "Authorization, Content-Type, Idempotency-Key, Last-Event-ID, X-Requested-With"
+	allowedHeaders := "Accept, Authorization, Content-Type, Idempotency-Key, Last-Event-ID, X-Requested-With"
 
 	return func(c *gin.Context) {
-		origin := c.GetHeader("Origin")
-		if origin == "" {
+		rawOrigin := c.GetHeader("Origin")
+		if rawOrigin == "" {
 			c.Next()
 			return
 		}
+		origin := strings.TrimRight(strings.TrimSpace(rawOrigin), "/")
 		if _, ok := allowed[origin]; !ok {
 			// Not an allowed origin: do not add CORS headers at all. The
 			// browser then blocks the response, which is the desired outcome.

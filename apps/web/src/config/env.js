@@ -20,13 +20,37 @@ function positiveInteger(value, name) {
   return Number(value);
 }
 
+export function resolveApiBase(values = {}) {
+  const raw =
+    values.REACT_APP_API_URL ||
+    values.NEXT_PUBLIC_API_URL ||
+    values.VITE_API_URL ||
+    values.REACT_APP_API_BASE ||
+    DEFAULT_API_BASE;
+
+  const trimmed = (raw || DEFAULT_API_BASE).trim().replace(/\/+$/, "");
+  if (!trimmed) return DEFAULT_API_BASE;
+
+  if (trimmed.startsWith("/")) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (!parsed.pathname || parsed.pathname === "/") {
+      parsed.pathname = "/api";
+    }
+    return parsed.toString().replace(/\/+$/, "");
+  } catch {
+    return trimmed.endsWith("/api") ? trimmed : `${trimmed}/api`;
+  }
+}
+
 /**
  * @param {Record<string, string | undefined>} values
  */
 export function resolveEnvironment(values) {
-  const apiBase =
-    (values.REACT_APP_API_BASE || DEFAULT_API_BASE).replace(/\/+$/, "") ||
-    DEFAULT_API_BASE;
+  const apiBase = resolveApiBase(values);
 
   const configuredSeats = values.REACT_APP_MAX_SEATS
     ? positiveInteger(values.REACT_APP_MAX_SEATS, "REACT_APP_MAX_SEATS")
