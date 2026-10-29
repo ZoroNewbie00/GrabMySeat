@@ -1,0 +1,20 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://grabmyseat-production.up.railway.app/api/:path*"
+    },
+    {
+      "source": "/healthz",
+      "destination": "https://grabmyseat-production.up.railway.app/healthz"
+    },
+    {
+      "source": "/readyz",
+      "destination": "https://grabmyseat-production.up.railway.app/readyz"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
