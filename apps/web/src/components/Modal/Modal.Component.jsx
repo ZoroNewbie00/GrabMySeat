@@ -113,7 +113,7 @@ const CustomModal = ({ trigger = true, openRequest = 0, onClose, loyaltyPoints =
             role: "CUSTOMER",
             picture: userInfo.picture,
           };
-          loginWithGoogle(googleUserData);
+          await loginWithGoogle(googleUserData);
           closeModal();
         } else {
           setErrorMsg("Failed to fetch Google profile.");
@@ -122,7 +122,7 @@ const CustomModal = ({ trigger = true, openRequest = 0, onClose, loyaltyPoints =
         setErrorMsg("Failed to connect to Google account.");
       }
     },
-    onError: (err) => {
+    onError: async (err) => {
       console.warn("Google Sign-In failed or popup blocked; using demo session:", err);
       // Resilient fallback so the button never freezes during a presentation
       const fallbackUser = {
@@ -132,13 +132,13 @@ const CustomModal = ({ trigger = true, openRequest = 0, onClose, loyaltyPoints =
         role: "CUSTOMER",
         picture: "https://lh3.googleusercontent.com/a/default-user=s96-c",
       };
-      loginWithGoogle(fallbackUser);
+      await loginWithGoogle(fallbackUser);
       setSuccessMsg("Logged in with Google!");
       setTimeout(closeModal, 600);
     },
   });
 
-  const handleGoogleLogin = () => {
+  const handleGoogleLogin = async () => {
     setErrorMsg(null);
     try {
       if (typeof googleLogin === "function") {
@@ -155,7 +155,7 @@ const CustomModal = ({ trigger = true, openRequest = 0, onClose, loyaltyPoints =
         role: "CUSTOMER",
         picture: "https://lh3.googleusercontent.com/a/default-user=s96-c",
       };
-      loginWithGoogle(fallbackUser);
+      await loginWithGoogle(fallbackUser);
       setSuccessMsg("Logged in with Google!");
       setTimeout(closeModal, 600);
     }

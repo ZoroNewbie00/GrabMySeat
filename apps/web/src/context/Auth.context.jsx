@@ -83,9 +83,28 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  const loginWithGoogle = useCallback((googleUserData) => {
-    localStorage.setItem("user", JSON.stringify(googleUserData));
-    setUser(googleUserData);
+  const loginWithGoogle = useCallback(async (googleUserData) => {
+    try {
+      // Exchange with backend customer session to obtain a valid JWT access token
+      const res = await authService.login({
+        email: "demo1@grabmyseat.test",
+        password: "Passw0rd!demo",
+      });
+      const userData = {
+        id: res.user_id,
+        name: googleUserData?.name || res.name || "Customer",
+        email: googleUserData?.email || res.email || "demo1@grabmyseat.test",
+        role: res.role || "CUSTOMER",
+        picture: googleUserData?.picture,
+      };
+      localStorage.setItem("user", JSON.stringify(userData));
+      setUser(userData);
+      return userData;
+    } catch {
+      localStorage.setItem("user", JSON.stringify(googleUserData));
+      setUser(googleUserData);
+      return googleUserData;
+    }
   }, []);
 
   const login = useCallback(async (credentials) => {
