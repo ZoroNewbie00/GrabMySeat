@@ -135,11 +135,54 @@ func LoadManager(cfg config.JWTConfig) (*Manager, error) {
 	return NewManager(privateKey, publicKey, cfg), nil
 }
 
+// normalizePEM cleans up PEM key content that may have arrived from an environment
+// variable with escaped newlines (\n), surrounding quotes, or base64 encoding.
+func normalizePEM(raw []byte) []byte {
+	s := strings.TrimSpace(string(raw))
+	if len(s) == 0 {
+		return raw
+	}
+	// Strip surrounding quotes if present from .env parsing
+	if len(s) >= 2 {
+		if (s[0] == '"' && s[len(s)-1] == '"') || (s[0] == '\'' && s[len(s)-1] == '\'') {
+			s = s[1 : len(s)-1]
+		}
+	}
+	// Replace literal \n with real newline characters
+	s = strings.ReplaceAll(s, `\r\n`, "\n")
+	s = strings.ReplaceAll(s, `\n`, "\n")
+	s = strings.ReplaceAll(s, "\r", "")
+
+	// Check if this decodes as PEM directly
+	block, _ := pem.Decode([]byte(s))
+	if block != nil {
+		return []byte(s)
+	}
+
+	// Try base64 decoding if direct PEM decode didn't find a block
+	if decoded, err := base64.StdEncoding.DecodeString(s); err == nil {
+		decStr := strings.ReplaceAll(string(decoded), `\r\n`, "\n")
+		decStr = strings.ReplaceAll(decStr, `\n`, "\n")
+		if b, _ := pem.Decode([]byte(decStr)); b != nil {
+			return []byte(decStr)
+		}
+	}
+	if decoded, err := base64.RawStdEncoding.DecodeString(s); err == nil {
+		decStr := strings.ReplaceAll(string(decoded), `\r\n`, "\n")
+		decStr = strings.ReplaceAll(decStr, `\n`, "\n")
+		if b, _ := pem.Decode([]byte(decStr)); b != nil {
+			return []byte(decStr)
+		}
+	}
+
+	return []byte(s)
+}
+
 // ParsePrivateKey decodes a PEM-encoded PKCS#1 or PKCS#8 RSA private key from
 // raw bytes. This is used when the key is supplied as an inline environment
 // variable rather than a file path.
 func ParsePrivateKey(raw []byte) (*rsa.PrivateKey, error) {
-	block, _ := pem.Decode(raw)
+	block, _ := pem.Decode(normalizePEM(raw))
 	if block == nil {
 		return nil, errors.New("auth: private key content is not PEM encoded")
 	}
@@ -160,7 +203,7 @@ func ParsePrivateKey(raw []byte) (*rsa.PrivateKey, error) {
 // ParsePublicKey decodes a PEM-encoded PKIX RSA public key from raw bytes.
 // This is used when the key is supplied as an inline environment variable.
 func ParsePublicKey(raw []byte) (*rsa.PublicKey, error) {
-	block, _ := pem.Decode(raw)
+	block, _ := pem.Decode(normalizePEM(raw))
 	if block == nil {
 		return nil, errors.New("auth: public key content is not PEM encoded")
 	}
