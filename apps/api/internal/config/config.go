@@ -72,17 +72,24 @@ type DatabaseConfig struct {
 }
 
 // JWTConfig holds the asymmetric key material locations and claim policy.
+// Key material can be supplied either as file paths (JWT_PRIVATE_KEY_PATH /
+// JWT_PUBLIC_KEY_PATH) or as inline PEM content (JWT_PRIVATE_KEY_CONTENT /
+// JWT_PUBLIC_KEY_CONTENT). Content env vars take precedence when both are set,
+// which allows Railway / Vercel deployments to inject keys without baking them
+// into the image.
 type JWTConfig struct {
-	PrivateKeyPath string
-	PublicKeyPath  string
-	Issuer         string
-	Audience       string
-	AccessTTL      time.Duration
-	Leeway         time.Duration
-	RefreshTTL     time.Duration
-	CookieName     string
-	CookiePath     string
-	CookieSecure   bool
+	PrivateKeyPath    string
+	PublicKeyPath     string
+	PrivateKeyContent string // inline PEM; takes precedence over PrivateKeyPath
+	PublicKeyContent  string // inline PEM; takes precedence over PublicKeyPath
+	Issuer            string
+	Audience          string
+	AccessTTL         time.Duration
+	Leeway            time.Duration
+	RefreshTTL        time.Duration
+	CookieName        string
+	CookiePath        string
+	CookieSecure      bool
 }
 
 // SecurityConfig holds hardening switches.
@@ -178,10 +185,23 @@ func Load() (*Config, error) {
 		return boolEnv(key, fallback, &problems)
 	}
 
+	httpAddr := env("HTTP_ADDR", "")
+	if httpAddr == "" {
+		if p := strings.TrimSpace(os.Getenv("PORT")); p != "" {
+			if strings.HasPrefix(p, ":") {
+				httpAddr = p
+			} else {
+				httpAddr = ":" + p
+			}
+		} else {
+			httpAddr = ":8080"
+		}
+	}
+
 	cfg := &Config{
 		Env: strings.ToLower(env("APP_ENV", "dev")),
 		HTTP: HTTPConfig{
-			Addr:              env("HTTP_ADDR", ":8080"),
+			Addr:              httpAddr,
 			ReadHeaderTimeout: durVal("HTTP_READ_HEADER_TIMEOUT", 5*time.Second),
 			ReadTimeout:       durVal("HTTP_READ_TIMEOUT", 15*time.Second),
 			IdleTimeout:       durVal("HTTP_IDLE_TIMEOUT", 60*time.Second),
@@ -201,16 +221,18 @@ func Load() (*Config, error) {
 			ExpectedLockWaitTimeout: intVal("DB_LOCK_WAIT_TIMEOUT_SECONDS", 5, 1, 120),
 		},
 		JWT: JWTConfig{
-			PrivateKeyPath: os.Getenv("JWT_PRIVATE_KEY_PATH"),
-			PublicKeyPath:  os.Getenv("JWT_PUBLIC_KEY_PATH"),
-			Issuer:         env("JWT_ISSUER", "grabmyseat-api"),
-			Audience:       env("JWT_AUDIENCE", "grabmyseat-web"),
-			AccessTTL:      durVal("JWT_ACCESS_TTL", 15*time.Minute),
-			Leeway:         durVal("JWT_LEEWAY", 5*time.Second),
-			RefreshTTL:     durVal("JWT_REFRESH_TTL", 7*24*time.Hour),
-			CookieName:     env("JWT_COOKIE_NAME", "gms_rt"),
-			CookiePath:     env("JWT_COOKIE_PATH", "/api/auth"),
-			CookieSecure:   boolVal("JWT_COOKIE_SECURE", true),
+			PrivateKeyPath:    os.Getenv("JWT_PRIVATE_KEY_PATH"),
+			PublicKeyPath:     os.Getenv("JWT_PUBLIC_KEY_PATH"),
+			PrivateKeyContent: os.Getenv("JWT_PRIVATE_KEY_CONTENT"),
+			PublicKeyContent:  os.Getenv("JWT_PUBLIC_KEY_CONTENT"),
+			Issuer:            env("JWT_ISSUER", "grabmyseat-api"),
+			Audience:          env("JWT_AUDIENCE", "grabmyseat-web"),
+			AccessTTL:         durVal("JWT_ACCESS_TTL", 15*time.Minute),
+			Leeway:            durVal("JWT_LEEWAY", 5*time.Second),
+			RefreshTTL:        durVal("JWT_REFRESH_TTL", 7*24*time.Hour),
+			CookieName:        env("JWT_COOKIE_NAME", "gms_rt"),
+			CookiePath:        env("JWT_COOKIE_PATH", "/api/auth"),
+			CookieSecure:      boolVal("JWT_COOKIE_SECURE", true),
 		},
 		Security: SecurityConfig{
 			CORSOrigins:      listEnv("CORS_ORIGINS", []string{"http://localhost:5173", "http://localhost:3000", "http://localhost:3001", "http://localhost:3002", "http://localhost:5174", "http://localhost:6196"}),
@@ -248,11 +270,11 @@ func (c *Config) Validate() error {
 	if c.Database.AdminDSN == "" {
 		problems = append(problems, errors.New("DB_ADMIN_DSN is required (gms_admin identity)"))
 	}
-	if c.JWT.PrivateKeyPath == "" {
-		problems = append(problems, errors.New("JWT_PRIVATE_KEY_PATH is required"))
+	if c.JWT.PrivateKeyPath == "" && c.JWT.PrivateKeyContent == "" {
+		problems = append(problems, errors.New("JWT key material is required: set JWT_PRIVATE_KEY_PATH (file) or JWT_PRIVATE_KEY_CONTENT (inline PEM)"))
 	}
-	if c.JWT.PublicKeyPath == "" {
-		problems = append(problems, errors.New("JWT_PUBLIC_KEY_PATH is required"))
+	if c.JWT.PublicKeyPath == "" && c.JWT.PublicKeyContent == "" {
+		problems = append(problems, errors.New("JWT key material is required: set JWT_PUBLIC_KEY_PATH (file) or JWT_PUBLIC_KEY_CONTENT (inline PEM)"))
 	}
 	if c.JWT.Issuer == "" || c.JWT.Audience == "" {
 		problems = append(problems, errors.New("JWT_ISSUER and JWT_AUDIENCE must both be set; verification pins both"))
